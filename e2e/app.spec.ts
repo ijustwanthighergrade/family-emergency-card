@@ -402,6 +402,13 @@ test('每一步的互動目標至少 44px，表單欄位都有標籤 [手機]', 
   }
 })
 
+test('頁尾有意見表單連結，不帶出來源與填寫內容', async ({ page }) => {
+  await page.getByLabel('卡片名稱').fill('虛構')
+  const link = page.getByRole('link', { name: /填寫意見表單/ })
+  await expect(link).toHaveAttribute('href', /^https:\/\/docs\.google\.com\/forms\/d\/e\/[\w-]+\/viewform$/)
+  await expect(link).toHaveAttribute('rel', 'noopener noreferrer')
+})
+
 test('步驟：下一步、上一步、進度軸、返回鍵都正確，內容不遺失 [手機]', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 700 })
   const title = (t: string) => page.getByRole('heading', { level: 2, name: t })
