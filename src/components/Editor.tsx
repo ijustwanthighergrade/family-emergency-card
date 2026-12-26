@@ -22,8 +22,6 @@ import {
 import type { ConfirmRequest } from './ConfirmDialog'
 import { CheckField, Panel, TextField, useListFocus } from './Fields'
 
-const filled = (s: string) => s.trim() !== ''
-const countStatus = (n: number, unit: string) => (n ? `已填 ${n} ${unit}` : '尚未填寫')
 
 interface Props {
   data: CardData
@@ -83,9 +81,7 @@ function Basics({ data, update, confirm, announce }: Props) {
   }
   return (
     <Panel
-      title="1. 家庭基本資訊"
-      status={countStatus(data.members.filter((m) => filled(m.name)).length, '位成員')}
-      startOpen
+      step={0}
       intro="可以只填暱稱。不需要身分證字號、生日或完整住址。"
     >
       <TextField
@@ -159,9 +155,7 @@ function Contacts({ data, update, confirm, announce }: Props) {
   }
   return (
     <Panel
-      title="2. 緊急聯絡人"
-      status={countStatus(data.contacts.filter(contactHasContent).length, '位')}
-      startOpen
+      step={1}
       intro="手機沒電時就查不到通訊錄，請把重要的電話寫下來。"
     >
       <p className="notice">
@@ -253,9 +247,7 @@ function PlaceFields(props: { legend: string; hint: string; place: Place; onChan
 function Meeting({ data, update }: Props) {
   return (
     <Panel
-      title="3. 集合與失聯計畫"
-      status={filled(data.primaryPlace.name) ? '已填集合地點' : '尚未填寫'}
-      startOpen
+      step={2}
     >
       <p className="notice">
         集合地點與路線請先和家人一起確認、實際走過。真正需要移動時，仍以現場安全狀況與官方指示為準。這個工具不會推薦避難地點，也不會判斷路線是否安全。
@@ -300,8 +292,7 @@ function Care({ data, update, confirm, announce }: Props) {
   }
   return (
     <Panel
-      title="4. 個別照護需求"
-      status={`選填・${countStatus(data.care.filter(careHasContent).length, '筆')}`}
+      step={3}
       intro="請依醫師、藥師或照護者給你的資訊填寫。這個工具不提供診斷、劑量或醫療建議。"
     >
       <div ref={focus.ref}>
@@ -379,8 +370,7 @@ function Checklist({ data, update, announce }: Props) {
   const focus = useListFocus()
   return (
     <Panel
-      title="5. 準備清單"
-      status={`已準備 ${data.checklist.filter((i) => i.checked).length}／${data.checklist.length} 項`}
+      step={4}
       intro="用來提醒準備進度，不代表勾滿就能確保安全。需要的數量請依家庭狀況與官方指引決定。"
     >
       <div ref={focus.ref}>
@@ -437,14 +427,10 @@ function Checklist({ data, update, announce }: Props) {
   )
 }
 
-export function Editor(props: Props) {
-  return (
-    <>
-      <Basics {...props} />
-      <Contacts {...props} />
-      <Meeting {...props} />
-      <Care {...props} />
-      <Checklist {...props} />
-    </>
-  )
+const STEP_VIEWS = [Basics, Contacts, Meeting, Care, Checklist]
+
+/** 只顯示目前步驟。填寫內容都存在 App，切換步驟不會遺失。 */
+export function Editor({ step, ...props }: Props & { step: number }) {
+  const View = STEP_VIEWS[step]
+  return <View {...props} />
 }

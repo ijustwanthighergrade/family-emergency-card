@@ -1,10 +1,12 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { Variant } from './cardView'
 import { ConfirmDialog, type ConfirmRequest } from './components/ConfirmDialog'
 import { DataPanel, type SaveState } from './components/DataPanel'
 import { Editor } from './components/Editor'
-import { Preview } from './components/Preview'
+import { OutputControls, Preview } from './components/Preview'
+import { StepButtons, Timeline } from './components/Steps'
 import { createEmptyData, type CardData } from './model'
+import { LAST_STEP, stepProgress } from './steps'
 import { DRAFT_KEY, loadDraft, removeDraft, saveDraft } from './storage'
 
 const TEXT_SIZES = [
@@ -12,6 +14,25 @@ const TEXT_SIZES = [
   { label: '大', percent: 131.25 },
   { label: '特大', percent: 150 },
 ]
+
+interface Nav {
+  step: number
+  view: 'edit' | 'preview'
+}
+
+/** 窄螢幕時預覽面板會蓋住整個畫面；斷點與 app.css 一致 */
+const NARROW = '(width < 60rem)'
+const useNarrow = () =>
+  useSyncExternalStore(
+    (notify) => {
+      const q = matchMedia(NARROW)
+      q.addEventListener('change', notify)
+      return () => q.removeEventListener('change', notify)
+    },
+    () => matchMedia(NARROW).matches,
+  )
+
+const START: Nav = { step: 0, view: 'edit' }
 
 const timeNow = () => new Date().toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit', hour12: false })
 
@@ -38,12 +59,15 @@ export function App() {
   const [save, setSave] = useState<SaveState>(init.save)
   /** 最近一次已保存、已匯出或剛清空的內容；與目前內容不同就代表有未保存變更 */
   const [clean, setClean] = useState<CardData | null>(init.data)
-  const [view, setView] = useState<'edit' | 'preview'>('edit')
+  const [nav, setNav] = useState<Nav>(START)
   const [variant, setVariant] = useState<Variant>('full')
   const [request, setRequest] = useState<ConfirmRequest | null>(null)
   const [message, setMessage] = useState('')
   const [textSize, setTextSize] = useState(0)
-  const heading = useRef<HTMLHeadingElement>(null)
+  const { step, view } = nav
+  const narrow = useNarrow()
+  const previewOpen = view === 'preview'
+  const previewToggle = useRef<HTMLButtonElement>(null)
 
   const saving = save.kind !== 'off'
   const dirty = data !== clean
@@ -73,6 +97,40 @@ export function App() {
   useEffect(() => {
     document.documentElement.style.fontSize = `${TEXT_SIZES[textSize].percent}%`
   }, [textSize])
+
+  /**
+   * 切換步驟或畫面。寫入瀏覽紀錄，讓「返回」回到上一步，而不是離開網站、遺失資料。
+   * 紀錄裡只有步驟編號，網址不變，也不含任何填寫內容。
+   */
+  const go = (next: Nav) => {
+    if (next.step !== step || next.view !== view) history.pushState(next, '')
+    setNav({ ...next })
+  }
+
+  useEffect(() => {
+    history.replaceState(START, '')
+    const onPop = (e: PopStateEvent) => {
+      setRequest(null)
+      setNav({ ...START, ...(e.state as Partial<Nav> | null) })
+    }
+    window.addEventListener('popstate', onPop)
+    return () => window.removeEventListener('popstate', onPop)
+  }, [])
+
+  // 切換後把焦點與畫面帶到新內容的標題；第一次載入不搶焦點
+  const shown = useRef(nav)
+  useEffect(() => {
+    const before = shown.current
+    if (before === nav) return
+    shown.current = nav
+    if (before.view !== nav.view && before.step === nav.step) {
+      if (nav.view === 'preview') document.getElementById('preview-title')?.focus({ preventScroll: true })
+      else previewToggle.current?.focus({ preventScroll: true })
+      return
+    }
+    document.getElementById('step-title')?.focus({ preventScroll: true })
+    document.querySelector('.edit-pane')?.scrollIntoView()
+  }, [nav])
 
   // 另一個分頁改動或刪除草稿時，這個分頁停止保存，避免互相覆蓋或把已清除的資料寫回去
   useEffect(() => {
@@ -112,17 +170,29 @@ export function App() {
     )
   }
 
+  // 寬螢幕切換步驟時保留已打開的預覽；窄螢幕則收起，才看得到要填的欄位
+  const goStep = (n: number) => go({ step: n, view: narrow ? 'edit' : view })
+
   const clearAll = () => {
     const empty = createEmptyData()
     const result = dropDraft()
-    setSave(result.kind === 'off' && result.error ? result : { kind: 'off', message: '已清除全部資料。' })
+    const failed = result.kind === 'off' && result.error
+    setSave(failed ? result : { kind: 'off', message: '已清除全部資料。' })
     setData(empty)
     setClean(empty)
     setVariant('full')
     setMessage('已清除全部資料')
-    heading.current?.focus()
-    window.scrollTo(0, 0)
+    if (!failed) goStep(0)
   }
+
+  // 保存出問題時，在任何一步都要看得到；第 6 步本身已有完整訊息，不重複顯示
+  const problem =
+    save.kind === 'failed'
+      ? '最近的修改沒有存成功。'
+      : save.kind === 'off'
+        ? (save.error ?? (save.canRemove ? save.message : undefined))
+        : undefined
+  const showProblem = problem && (step !== LAST_STEP || (previewOpen && narrow))
 
   const statusText = saving
     ? save.kind === 'failed'
@@ -132,10 +202,15 @@ export function App() {
       ? '有未保存的內容，重新整理或關閉頁面會遺失。'
       : '內容只留在這個頁面，不會上傳。重新整理後不會保留。'
 
+  // 窄螢幕打開預覽時，後面的內容看不到，也不該被鍵盤或螢幕閱讀器選到
+  const covered = narrow && previewOpen
+  const closePreview = () => go({ step, view: 'edit' })
+  const output = <OutputControls data={data} variant={variant} setVariant={setVariant} announce={setMessage} />
+
   return (
     <div className="app" data-view={view}>
-      <header className="no-print">
-        <h1 ref={heading} tabIndex={-1}>
+      <header className="no-print" inert={covered}>
+        <h1>
           安心同行<span className="bar">｜</span>
           <span className="sub">家庭應變卡</span>
         </h1>
@@ -151,50 +226,76 @@ export function App() {
         <p className="save-line" data-testid="save-line">
           {statusText}
         </p>
+        {showProblem && (
+          <div role="alert">
+            <p className="error">注意：{problem}</p>
+            <button type="button" onClick={() => goStep(LAST_STEP)}>
+              前往保存與備份
+            </button>
+          </div>
+        )}
       </header>
-      <nav className="tabs no-print" aria-label="切換畫面">
-        {(['edit', 'preview'] as const).map((v) => (
-          <button
-            key={v}
-            type="button"
-            aria-pressed={view === v}
-            onClick={() => {
-              setView(v)
-              window.scrollTo(0, 0)
-            }}
-          >
-            {v === 'edit' ? '編輯' : '預覽與列印'}
-          </button>
-        ))}
-      </nav>
+      <div className="top-bar no-print" inert={covered}>
+        {!narrow && output}
+        <button
+          ref={previewToggle}
+          type="button"
+          className="preview-toggle"
+          aria-expanded={previewOpen}
+          aria-controls="preview"
+          onClick={() => go({ step, view: previewOpen ? 'edit' : 'preview' })}
+        >
+          {previewOpen ? '收起預覽' : narrow ? '預覽與輸出' : '打開預覽'}
+        </button>
+      </div>
       <main>
-        <div className="edit-pane no-print">
-          <Editor data={data} update={setData} confirm={setRequest} announce={setMessage} />
-          <DataPanel
-            data={data}
-            save={save}
-            setSaving={setSaving}
-            removeStoredDraft={() => setSave(dropDraft())}
-            onExported={() => {
-              setClean(data)
-              setMessage('已交給瀏覽器下載備份檔')
-            }}
-            onImport={(d) => {
-              setData(d)
-              setClean(d)
-              setMessage('備份檔已匯入')
-              heading.current?.focus()
-              window.scrollTo(0, 0)
-            }}
-            onClear={clearAll}
-            confirm={setRequest}
-          />
+        <div className="edit-pane no-print" inert={covered}>
+          <Timeline step={step} progress={stepProgress(data, save)} onGo={goStep} />
+          {step < LAST_STEP ? (
+            <Editor step={step} data={data} update={setData} confirm={setRequest} announce={setMessage} />
+          ) : (
+            <DataPanel
+              data={data}
+              save={save}
+              setSaving={setSaving}
+              removeStoredDraft={() => setSave(dropDraft())}
+              onExported={() => {
+                setClean(data)
+                setMessage('已交給瀏覽器下載備份檔')
+              }}
+              onImport={(d) => {
+                setData(d)
+                setClean(d)
+                setMessage('備份檔已匯入')
+                goStep(0)
+              }}
+              onClear={clearAll}
+              confirm={setRequest}
+            />
+          )}
+          <StepButtons step={step} onGo={goStep} onPreview={() => go({ step, view: 'preview' })} />
         </div>
-        <div className="preview-pane">
-          <Preview data={data} variant={variant} setVariant={setVariant} update={setData} announce={setMessage} />
-        </div>
+        <section
+          id="preview"
+          className="drawer"
+          aria-labelledby="preview-title"
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') closePreview()
+          }}
+        >
+          <div className="drawer-head no-print">
+            <h2 id="preview-title" tabIndex={-1}>
+              卡片預覽
+            </h2>
+            <button type="button" onClick={closePreview}>
+              關閉
+            </button>
+            {narrow && output}
+          </div>
+          <Preview data={data} variant={variant} update={setData} />
+        </section>
       </main>
-      <footer className="no-print">
+      <footer className="no-print" inert={covered}>
         <p>
           這是家庭計畫整理工具，不是官方警報、救援派遣或醫療服務。遇到緊急狀況，請依現場安全狀況與官方指示行動。
         </p>

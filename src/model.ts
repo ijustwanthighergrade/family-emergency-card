@@ -160,18 +160,6 @@ export function removeContact(data: CardData, id: string): CardData {
   }
 }
 
-export function completionStatus(data: CardData): { label: string; done: boolean }[] {
-  return [
-    { label: '家庭成員', done: data.members.some((m) => filled(m.name)) },
-    { label: '至少一位有電話的聯絡人', done: data.contacts.some((c) => filled(c.phone)) },
-    { label: '外地聯絡人', done: data.contacts.some((c) => c.id === data.outOfAreaContactId && filled(c.phone)) },
-    { label: '第一集合地點', done: filled(data.primaryPlace.name) },
-    { label: '備用集合地點', done: filled(data.backupPlace.name) },
-    { label: '聯絡不到時的約定', done: filled(data.lostContactPlan) },
-    { label: '最後確認日期', done: filled(data.confirmedOn) },
-  ]
-}
-
 export function localDate(d = new Date()): string {
   const p = (n: number) => String(n).padStart(2, '0')
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`

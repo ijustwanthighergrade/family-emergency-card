@@ -1,30 +1,18 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useId, useRef, type ReactNode } from 'react'
+import { STEP_TITLES } from '../steps'
+import { OfficialGuidance } from './OfficialGuidance'
 
-/**
- * 可收合的段落。標題列直接顯示填寫狀態，收起來也知道裡面有什麼。
- * reveal 變成 true 時會自動展開，避免錯誤訊息藏在收合的段落裡。
- */
-export function Panel(props: {
-  title: string
-  status: string
-  startOpen?: boolean
-  reveal?: boolean
-  intro?: string
-  children: ReactNode
-}) {
-  const [open, setOpen] = useState(props.startOpen || props.reveal || false)
-  useEffect(() => {
-    if (props.reveal) setOpen(true)
-  }, [props.reveal])
+/** 一個步驟的內容。標題可接收焦點，切換步驟後由 App 把焦點移過來。 */
+export function Panel(props: { step: number; intro?: string; children: ReactNode }) {
   return (
-    <details className="panel" open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
-      <summary>
-        <h2>{props.title}</h2>
-        <span className="panel-status">{props.status}</span>
-      </summary>
+    <section className="panel" aria-labelledby="step-title">
+      <h2 id="step-title" tabIndex={-1}>
+        {STEP_TITLES[props.step]}
+      </h2>
       {props.intro && <p className="intro">{props.intro}</p>}
+      <OfficialGuidance step={props.step} />
       {props.children}
-    </details>
+    </section>
   )
 }
 

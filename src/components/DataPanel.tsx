@@ -56,11 +56,7 @@ export function DataPanel(p: Props) {
   }
 
   return (
-    <Panel
-      title="6. 保存、備份與清除"
-      status={p.save.kind === 'saved' ? '已保存草稿' : p.save.kind === 'failed' ? '保存失敗' : '沒有保存草稿'}
-      reveal={p.save.kind === 'failed' || (p.save.kind === 'off' && Boolean(p.save.error || p.save.canRemove))}
-    >
+    <Panel step={5}>
       <CheckField
         label="在此裝置保存草稿"
         checked={p.save.kind !== 'off'}

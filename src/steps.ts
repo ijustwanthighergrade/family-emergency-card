@@ -1,0 +1,52 @@
+import type { SaveState } from './components/DataPanel'
+import { careHasContent, type CardData } from './model'
+
+export const STEP_TITLES = [
+  '家庭基本資訊',
+  '緊急聯絡人',
+  '集合與失聯計畫',
+  '個別照護需求',
+  '準備清單',
+  '保存、備份與清除',
+] as const
+
+export const LAST_STEP = STEP_TITLES.length - 1
+/** 從這一步（集合與失聯計畫）開始，內容已足夠先看卡片 */
+export const ENOUGH_STEP = 2
+
+export interface StepProgress {
+  done: boolean
+  /** 顯示在進度軸下方的小字 */
+  note: string
+}
+
+/** 進度軸上每一步的狀態，順序與 STEP_TITLES 相同。只描述填了沒，不代表安全程度。 */
+export function stepProgress(data: CardData, save: SaveState): StepProgress[] {
+  const has = (s: string) => s.trim() !== ''
+  const required = (items: [string, boolean][]): StepProgress => {
+    const missing = items.filter(([, ok]) => !ok).map(([label]) => label)
+    return missing.length ? { done: false, note: `還缺：${missing.join('、')}` } : { done: true, note: '已填好' }
+  }
+  const care = data.care.filter(careHasContent).length
+  const left = data.checklist.filter((i) => has(i.text) && !i.checked).length
+  return [
+    required([
+      ['成員姓名', data.members.some((m) => has(m.name))],
+      ['最後確認日期', has(data.confirmedOn)],
+    ]),
+    required([
+      ['聯絡人電話', data.contacts.some((c) => has(c.phone))],
+      ['外地聯絡人', data.contacts.some((c) => c.id === data.outOfAreaContactId && has(c.phone))],
+    ]),
+    required([
+      ['第一地點', has(data.primaryPlace.name)],
+      ['備用地點', has(data.backupPlace.name)],
+      ['聯絡不到時的約定', has(data.lostContactPlan)],
+    ]),
+    { done: care > 0, note: care ? `已填 ${care} 筆` : '選填' },
+    left ? { done: false, note: `${left} 項未準備` } : { done: data.checklist.length > 0, note: '都已勾選' },
+    save.kind === 'saved'
+      ? { done: true, note: '已保存草稿' }
+      : { done: false, note: save.kind === 'failed' ? '保存失敗' : '選填，未保存草稿' },
+  ]
+}
