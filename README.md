@@ -56,9 +56,17 @@ npm run test:e2e   # 建置後用本機安裝的 Google Chrome 跑端對端測�
 
 訪談題目見 [`docs/USER_QUESTIONS.md`](docs/USER_QUESTIONS.md)，後續規劃見 [`docs/ROADMAP.md`](docs/ROADMAP.md)。
 
+## 語言
+
+- 支援中文、英文、印尼文、越南文、泰文、菲律賓文。預設依瀏覽器語言，也可用 `?lang=en`、`id`、`vi`、`th`、`fil`、`zh` 直接指定，方便分享。
+- 翻譯放在 `src/messages.ts`（介面與卡片）和 `src/messagesGuidance.ts`（官方建議），以中文原文為索引；缺任何一種語言時型別檢查不會通過。
+- 翻譯**尚未經母語人士校對**，不是官方譯文；畫面上會註明，並連到國防部官方手冊（目前找到英文與泰文版，2026-12-27 查核）。
+- 卡片跟著介面語言輸出；使用者自己填的內容不會翻譯。
+
 ## 意見回饋與發布
 
 - 意見表單用 `tools/create-feedback-form.gs` 建立，填答連結寫在 `src/feedback.ts`；留空就不顯示。表單內容由 Google 處理，與卡片資料無關。
+- 5 個試用問題用 `tools/add-trial-questions.gs` 加進既有表單，填答連結不變。
 - 推送到 `main` 後，`.github/workflows/pages.yml` 會先測試、建置，再發布到 GitHub Pages。
 
 ## 程式結構

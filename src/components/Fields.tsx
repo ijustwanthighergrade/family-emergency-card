@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, type ReactNode } from 'react'
+import { t } from '../i18n'
 import { STEP_TITLES } from '../steps'
 import { OfficialGuidance } from './OfficialGuidance'
 
@@ -7,7 +8,7 @@ export function Panel(props: { step: number; intro?: string; children: ReactNode
   return (
     <section className="panel" aria-labelledby="step-title">
       <h2 id="step-title" tabIndex={-1}>
-        {STEP_TITLES[props.step]}
+        {t(STEP_TITLES[props.step])}
       </h2>
       {props.intro && <p className="intro">{props.intro}</p>}
       <OfficialGuidance step={props.step} />
@@ -56,7 +57,7 @@ export function TextField({ label, value, max, onChange, hint, multiline, type =
       )}
       {full && (
         <p className="field-warning" id={`${id}-max`} role="status">
-          注意：已達 {max} 字上限，超出的文字不會被存入。
+          {t('注意：已達 {0} 字上限，超出的文字不會被存入。', max)}
         </p>
       )}
     </div>

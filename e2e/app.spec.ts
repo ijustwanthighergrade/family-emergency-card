@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import { expect, test, type Page } from '@playwright/test'
 import { serializeBackup } from '../src/backup'
+import { LANGS } from '../src/i18n'
 import { fictional } from '../tests/fixtures'
 
 const KEY = 'family-emergency-card:draft'
@@ -32,7 +33,7 @@ test.beforeEach(async ({ page }, info) => {
   const bad: string[] = []
   page.on('request', (r) => {
     const u = new URL(r.url())
-    if (u.protocol !== 'blob:' && u.protocol !== 'data:' && (u.origin !== 'http://localhost:4183' || r.method() !== 'GET' || u.search)) bad.push(r.url())
+    if (u.protocol !== 'blob:' && u.protocol !== 'data:' && (u.origin !== 'http://localhost:4183' || r.method() !== 'GET' || !/^(\?lang=[a-z]+)?$/.test(u.search))) bad.push(r.url())
   })
   page.on('console', (m) => bad.push(`console: ${m.text()}`))
   page.on('pageerror', (e) => bad.push(`error: ${e.message}`))
@@ -43,7 +44,8 @@ test.beforeEach(async ({ page }, info) => {
 })
 test.afterEach(async ({ page }, info) => {
   expect((info as any).bad).toEqual([])
-  if (!page.isClosed()) expect(new URL(page.url()).href).toBe('http://localhost:4183/')
+  // 網址最多只會多出語言代碼
+  if (!page.isClosed()) expect(page.url()).toMatch(info.title.includes('[語言]') ? /^http:\/\/localhost:4183\/\?lang=[a-z]+$/ : /^http:\/\/localhost:4183\/$/)
 })
 
 test('AC1 空白狀態沒有假聯絡資訊', async ({ page }) => {
@@ -579,3 +581,65 @@ for (const [size, px] of [['標準', 18], ['大', 21], ['特大', 24]] as const)
     expect(pocket.f).toBeCloseTo((9.5 * 96) / 72, 1)
   })
 }
+
+for (const { code, tag, name } of LANGS.filter((l) => l.code !== 'zh')) {
+  test(`${name}：每一步都已翻譯、不溢出，自己填的內容不變 [手機] [語言]`, async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 700 })
+    await page.getByLabel('姓名或暱稱').fill('虛構小安')
+    await page.getByLabel(/語言/).selectOption(code)
+    await expect(page.locator('html')).toHaveAttribute('lang', tag)
+    await page.locator('.text-size button').last().click()
+    const check = async (where: string) => {
+      const r = await page.evaluate(() => {
+        document.querySelectorAll('details').forEach((d) => (d.open = true))
+        // 語言選單本身保留「語言」「中文」；標示牌的「防空避難」與使用者填的內容也允許
+        const text = [...document.querySelectorAll('.app > *')].map((e) => (e as HTMLElement).innerText).join('\n')
+        const labels = [...document.querySelectorAll('[aria-label]')].map((e) => e.getAttribute('aria-label')).join('\n')
+        return {
+          cjk: (text + labels + document.title).replace(/語言|中文|「防空避難」|虛構小安|｜|＋/g, '').match(/.{0,12}[\u3000-\u303f\u4e00-\u9fff\uff00-\uffef].{0,12}/g),
+          fits: document.documentElement.scrollWidth <= innerWidth,
+        }
+      })
+      expect(r, where).toEqual({ cjk: null, fits: true })
+    }
+    for (let i = 1; i <= 6; i++) {
+      await check(`step ${i}`)
+      if (i === 1) await expect(page.locator('[data-row] input').first()).toHaveValue('虛構小安')
+      if (i < 6) await page.locator('.step-buttons .primary').click()
+    }
+    await page.locator('.step-buttons .primary').click()
+    await expect(card(page)).toContainText('虛構小安')
+    await check('preview')
+    await page.locator('.output input').last().check()
+    await check('pocket')
+    const cut = await page.locator('.pocket').evaluateAll((els) => els.some((e) => e.scrollHeight > e.clientHeight + 1 || e.scrollWidth > e.clientWidth + 1))
+    expect(cut).toBe(false)
+    expect(await stored(page)).toBe('{}')
+    // 重新整理後語言還在；上一頁不會跳回中文
+    page.on('dialog', (d) => d.accept())
+    await page.goBack()
+    await expect(page.locator('html')).toHaveAttribute('lang', tag)
+    await page.reload()
+    await expect(page.locator('html')).toHaveAttribute('lang', tag)
+  })
+}
+
+test('切回中文後預設內容還原，已保存的草稿也跟著語言 [手機] [語言]', async ({ page }) => {
+  await go(page, 6)
+  await page.getByLabel('在此裝置保存草稿').check()
+  await page.getByLabel(/語言/).selectOption('en')
+  await expect(page.getByTestId('save-status')).toContainText('Saved on this device')
+  await page.getByLabel(/語言/).selectOption('zh')
+  await go(page, 1)
+  await expect(page.getByLabel('卡片名稱')).toHaveValue('我們家的應變卡')
+  await expect(page.getByTestId('save-line')).toContainText('草稿保存在此裝置')
+})
+
+test('換語言後按返回再重新整理，語言不會跳掉 [手機] [語言]', async ({ page }) => {
+  await go(page, 2)
+  await page.getByLabel(/語言/).selectOption('vi')
+  await page.goBack()
+  await expect(page.locator('#step-title')).toHaveText('Thông tin gia đình')
+  await page.reload()
+  await expect(page.locator('html')).toHaveAttribute('lang', 'vi')
+})

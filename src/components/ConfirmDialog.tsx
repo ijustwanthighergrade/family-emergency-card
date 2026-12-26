@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import { t } from '../i18n'
 
 export interface ConfirmRequest {
   title: string
@@ -20,7 +21,7 @@ export function ConfirmDialog({ request, onClose }: { request: ConfirmRequest; o
       <div className="actions">
         {/* 取消放前面：對話框開啟時的預設焦點落在安全的選項 */}
         <button type="button" onClick={() => ref.current?.close()}>
-          取消
+          {t('取消')}
         </button>
         <button
           type="button"

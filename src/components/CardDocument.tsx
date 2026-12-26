@@ -1,5 +1,6 @@
 import { createElement } from 'react'
-import { buildSections, MISSING, type Entry, type Field, type Section, type Variant } from '../cardView'
+import { buildSections, missingText, type Entry, type Field, type Section, type Variant } from '../cardView'
+import { t } from '../i18n'
 import type { CardData } from '../model'
 import { paginate } from '../paginate'
 
@@ -13,7 +14,7 @@ interface Props {
 function FieldRow({ f }: { f: Field }) {
   return (
     <p className={f.missing ? 'field missing' : 'field'}>
-      {f.label && <span className="label">{f.label}：</span>}
+      {f.label && <span className="label">{t('{0}：', f.label)}</span>}
       <span className={f.phone && !f.missing ? 'phone' : undefined}>{f.value}</span>
     </p>
   )
@@ -37,8 +38,8 @@ function SectionBlock({ section, level }: { section: Section; level: number }) {
 }
 
 export function CardDocument({ data, variant, level = 3 }: Props) {
-  const title = data.title.trim() || '家庭應變卡'
-  const date = `最後確認：${data.confirmedOn || MISSING}`
+  const title = data.title.trim() || t('家庭應變卡')
+  const date = t('最後確認：{0}', data.confirmedOn || missingText())
   const sections = buildSections(data, variant)
   const heading = (text: string, key?: string) => createElement(`h${level}`, { className: 'card-title', key }, text)
 
@@ -50,7 +51,7 @@ export function CardDocument({ data, variant, level = 3 }: Props) {
         {sections.map((s) => (
           <SectionBlock section={s} level={level + 1} key={s.title} />
         ))}
-        <p className="note foot">本卡由家庭自行填寫，不是官方文件。內含個人資料，請妥善保管。</p>
+        <p className="note foot">{t('本卡由家庭自行填寫，不是官方文件。內含個人資料，請妥善保管。')}</p>
       </div>
     )
   }
@@ -63,7 +64,7 @@ export function CardDocument({ data, variant, level = 3 }: Props) {
           {heading(title)}
           <p className="meta">
             {date}
-            {cards.length > 1 && `　第 ${i + 1}／${cards.length} 張`}
+            {cards.length > 1 && t('　第 {0}／{1} 張', i + 1, cards.length)}
           </p>
           {card.map((s, j) => (
             <SectionBlock section={s} level={level + 1} key={j} />

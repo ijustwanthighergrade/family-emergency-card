@@ -5,8 +5,9 @@ import { DataPanel, type SaveState } from './components/DataPanel'
 import { Editor } from './components/Editor'
 import { OutputControls, Preview } from './components/Preview'
 import { StepButtons, Timeline } from './components/Steps'
+import { getLang, LANGS, langTag, pickLang, setLang, t, type Lang } from './i18n'
 import { FEEDBACK_URL } from './feedback'
-import { createEmptyData, type CardData } from './model'
+import { createEmptyData, translateDefaults, type CardData } from './model'
 import { LAST_STEP, stepProgress } from './steps'
 import { DRAFT_KEY, loadDraft, removeDraft, saveDraft } from './storage'
 
@@ -14,7 +15,7 @@ const TEXT_SIZES = [
   { label: '標準', percent: 112.5 },
   { label: '大', percent: 131.25 },
   { label: '特大', percent: 150 },
-]
+] as const
 
 interface Nav {
   step: number
@@ -35,18 +36,30 @@ const useNarrow = () =>
 
 const START: Nav = { step: 0, view: 'edit' }
 
-const timeNow = () => new Date().toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit', hour12: false })
+const timeNow = () => new Date().toLocaleTimeString(langTag(), { hour: '2-digit', minute: '2-digit', hour12: false })
+
+const detectLang = () => pickLang(location.search, navigator.languages)
+
+/** 讓目前這筆瀏覽紀錄的網址對得上畫面語言，重新整理才不會跳回別的語言 */
+function keepLangInUrl() {
+  if (detectLang() === getLang()) return
+  const url = new URL(location.href)
+  url.searchParams.set('lang', getLang())
+  history.replaceState(history.state, '', url)
+}
 
 function initialState(): { data: CardData; save: SaveState } {
+  setLang(detectLang())
   const r = loadDraft()
-  if (r.status === 'loaded') return { data: r.data, save: { kind: 'saved', at: '先前保存' } }
+  if (r.status === 'loaded') return { data: translateDefaults(r.data), save: { kind: 'saved' } }
   const data = createEmptyData()
   if (r.status === 'invalid') {
     return {
       data,
       save: {
         kind: 'off',
-        error: `此裝置上有一份草稿，但無法讀取。${r.error}重新勾選保存會覆蓋它。`,
+        error: '此裝置上有一份草稿，但無法讀取。{0}重新勾選保存會覆蓋它。',
+        detail: r.error,
         canRemove: true,
       },
     }
@@ -65,6 +78,7 @@ export function App() {
   const [request, setRequest] = useState<ConfirmRequest | null>(null)
   const [message, setMessage] = useState('')
   const [textSize, setTextSize] = useState(0)
+  const [lang, showLang] = useState(getLang)
   const { step, view } = nav
   const narrow = useNarrow()
   const previewOpen = view === 'preview'
@@ -112,6 +126,7 @@ export function App() {
     history.replaceState(START, '')
     const onPop = (e: PopStateEvent) => {
       setRequest(null)
+      keepLangInUrl()
       setNav({ ...START, ...(e.state as Partial<Nav> | null) })
     }
     window.addEventListener('popstate', onPop)
@@ -152,6 +167,25 @@ export function App() {
     return () => window.removeEventListener('storage', onStorage)
   }, [])
 
+  useEffect(() => {
+    document.documentElement.lang = langTag()
+    document.title = [t('安心同行'), t('家庭應變卡')].join('｜')
+  }, [lang])
+
+  /**
+   * 切換語言。寫進網址的 ?lang=，重新整理後不會跑掉，也方便分享給同語言的人；
+   * 不存進裝置，網址也不含任何填寫內容。
+   */
+  const changeLang = (next: Lang) => {
+    setLang(next)
+    showLang(next)
+    keepLangInUrl()
+    const translated = translateDefaults(data)
+    setData(translated)
+    if (!dirty) setClean(translated)
+    setMessage('')
+  }
+
   const dropDraft = (): SaveState =>
     removeDraft()
       ? { kind: 'off', message: '此裝置上的草稿已刪除，畫面內容仍保留。' }
@@ -182,26 +216,28 @@ export function App() {
     setData(empty)
     setClean(empty)
     setVariant('full')
-    setMessage('已清除全部資料')
+    setMessage(t('已清除全部資料。'))
     if (!failed) goStep(0)
   }
 
   // 保存出問題時，在任何一步都要看得到；第 6 步本身已有完整訊息，不重複顯示
   const problem =
     save.kind === 'failed'
-      ? '最近的修改沒有存成功。'
+      ? t('最近的修改沒有存成功。')
       : save.kind === 'off'
-        ? (save.error ?? (save.canRemove ? save.message : undefined))
+        ? save.error
+          ? t(save.error, save.detail ?? '')
+          : save.canRemove && save.message && t(save.message)
         : undefined
   const showProblem = problem && (step !== LAST_STEP || (previewOpen && narrow))
 
   const statusText = saving
     ? save.kind === 'failed'
-      ? '最近的修改沒有存成功，請匯出備份檔。'
-      : '草稿保存在此裝置，沒有上傳。'
+      ? t('最近的修改沒有存成功，請匯出備份檔。')
+      : t('草稿保存在此裝置，沒有上傳。')
     : dirty
-      ? '有未保存的內容，重新整理或關閉頁面會遺失。'
-      : '內容只留在這個頁面，不會上傳。重新整理後不會保留。'
+      ? t('有未保存的內容，重新整理或關閉頁面會遺失。')
+      : t('內容只留在這個頁面，不會上傳。重新整理後不會保留。')
 
   // 窄螢幕打開預覽時，後面的內容看不到，也不該被鍵盤或螢幕閱讀器選到
   const covered = narrow && previewOpen
@@ -212,33 +248,46 @@ export function App() {
       <header className="no-print" inert={covered}>
         <div className="title-row">
           <h1>
-            安心同行<span className="bar">｜</span>
-            <span className="sub">家庭應變卡</span>
+            {t('安心同行')}
+            <span className="bar">｜</span>
+            <span className="sub">{t('家庭應變卡')}</span>
           </h1>
           {FEEDBACK_URL && (
             <a className="feedback" href={FEEDBACK_URL} target="_blank" rel="noopener noreferrer">
-              缺少什麼？填寫意見表單
-              <span className="sr-only">（Google 表單，另開新分頁）</span>
+              {t('缺少什麼？填寫意見表單')}
+              <span className="sr-only">{t('（Google 表單，另開新分頁）')}</span>
             </a>
           )}
         </div>
-        <div className="text-size" role="group" aria-label="文字大小">
-          <span aria-hidden="true">文字大小</span>
+        <div className="language">
+          <label htmlFor="language">
+            語言 <span lang="en">Language</span>
+          </label>
+          <select id="language" value={lang} onChange={(e) => changeLang(e.target.value as Lang)}>
+            {LANGS.map((l) => (
+              <option key={l.code} value={l.code} lang={l.tag}>
+                {l.name}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="text-size" role="group" aria-label={t('文字大小')}>
+          <span aria-hidden="true">{t('文字大小')}</span>
           {TEXT_SIZES.map((s, i) => (
             <button key={s.label} type="button" aria-pressed={textSize === i} onClick={() => setTextSize(i)}>
-              {s.label}
+              {t(s.label)}
             </button>
           ))}
         </div>
-        <p className="lead">先和家人把電話、集合地點和照護需求寫下來，印成卡片帶在身上。先填前三項就夠用。填好後按「預覽、列印與下載」，選好版本再印出來或存檔。</p>
+        <p className="lead">{t('先和家人把電話、集合地點和照護需求寫下來，印成卡片帶在身上。先填前三項就夠用。填好後按「預覽、列印與下載」，選好版本再印出來或存檔。')}</p>
         <p className="save-line" data-testid="save-line">
           {statusText}
         </p>
         {showProblem && (
           <div role="alert">
-            <p className="error">注意：{problem}</p>
+            <p className="error">{t('注意：{0}', problem)}</p>
             <button type="button" onClick={() => goStep(LAST_STEP)}>
-              前往保存與備份
+              {t('前往保存與備份')}
             </button>
           </div>
         )}
@@ -246,8 +295,8 @@ export function App() {
       <div className="top-bar no-print" inert={covered}>
         <p>
           {previewOpen
-            ? '卡片顯示在右側。想專心填寫時，按右邊的「收起預覽」。'
-            : '填好後，按右邊的「預覽、列印與下載」按鈕，就能看卡片、選版本、列印或下載。'}
+            ? t('卡片顯示在右側。想專心填寫時，按右邊的「收起預覽」。')
+            : t('填好後，按右邊的「預覽、列印與下載」按鈕，就能看卡片、選版本、列印或下載。')}
         </p>
         <button
           ref={previewToggle}
@@ -257,7 +306,7 @@ export function App() {
           aria-controls="preview"
           onClick={() => go({ step, view: previewOpen ? 'edit' : 'preview' })}
         >
-          {previewOpen ? '收起預覽' : '預覽、列印與下載'}
+          {previewOpen ? t('收起預覽') : t('預覽、列印與下載')}
         </button>
       </div>
       <main>
@@ -267,18 +316,20 @@ export function App() {
             <Editor step={step} data={data} update={setData} confirm={setRequest} announce={setMessage} />
           ) : (
             <DataPanel
+              key={lang}
               data={data}
               save={save}
               setSaving={setSaving}
               removeStoredDraft={() => setSave(dropDraft())}
               onExported={() => {
                 setClean(data)
-                setMessage('已交給瀏覽器下載備份檔')
+                setMessage(t('已交給瀏覽器下載備份檔'))
               }}
               onImport={(d) => {
-                setData(d)
-                setClean(d)
-                setMessage('備份檔已匯入')
+                const translated = translateDefaults(d)
+                setData(translated)
+                setClean(translated)
+                setMessage(t('備份檔已匯入'))
                 goStep(0)
               }}
               onClear={clearAll}
@@ -297,10 +348,10 @@ export function App() {
         >
           <div className="drawer-head no-print">
             <h2 id="preview-title" tabIndex={-1}>
-              預覽、列印與下載
+              {t('預覽、列印與下載')}
             </h2>
             <button type="button" onClick={closePreview}>
-              關閉
+              {t('關閉')}
             </button>
             <OutputControls data={data} variant={variant} setVariant={setVariant} announce={setMessage} />
           </div>
@@ -309,7 +360,7 @@ export function App() {
       </main>
       <footer className="no-print" inert={covered}>
         <p>
-          這是家庭計畫整理工具，不是官方警報、救援派遣或醫療服務。遇到緊急狀況，請依現場安全狀況與官方指示行動。
+          {t('這是家庭計畫整理工具，不是官方警報、救援派遣或醫療服務。遇到緊急狀況，請依現場安全狀況與官方指示行動。')}
         </p>
       </footer>
       <p className="sr-only" role="status" data-testid="live">

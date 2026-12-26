@@ -1,3 +1,4 @@
+import { t } from './i18n'
 import type { Entry, Field, Section } from './cardView'
 
 /**
@@ -46,17 +47,17 @@ export function wrapLines(text: string, width = LINE_EM): string[] {
     line = ''
     used = 0
   }
-  for (const t of tokens) {
-    if (t.includes('\n')) {
-      line += t
+  for (const token of tokens) {
+    if (token.includes('\n')) {
+      line += token
       push()
       continue
     }
-    const chars = graphemes(t)
+    const chars = graphemes(token)
     const w = chars.reduce((n, c) => n + charWidth(c), 0)
     if (used > 0 && used + w > width) push()
     if (w <= width) {
-      line += t
+      line += token
       used += w
       continue
     }
@@ -70,7 +71,12 @@ export function wrapLines(text: string, width = LINE_EM): string[] {
   return lines
 }
 
-const prefixOf = (f: Field) => (f.label ? `${f.label}：` : '')
+/** 續卡的欄位標籤加上「續」，已經加過就不重複 */
+const continued = (label?: string) => {
+  const mark = t('續・{0}', '')
+  return label === undefined || label.startsWith(mark) ? label : mark + label
+}
+const prefixOf = (f: Field) => (f.label ? t('{0}：', f.label) : '')
 const fieldLines = (f: Field) => wrapLines(prefixOf(f) + f.value)
 const headingLines = (e: Entry) => (e.heading ? wrapLines(e.heading).length : 0)
 const entryCost = (e: Entry) => headingLines(e) + e.fields.reduce((n, f) => n + fieldLines(f).length, 0) + GAP_COST
@@ -95,7 +101,7 @@ function splitEntry(entry: Entry, room: number): [Entry, Entry | null] {
     if (head) {
       taken.push({ ...f, value: head })
       const tail = f.value.slice(head.length)
-      if (tail) rest[0] = { ...f, label: f.label?.replace(/^續・/, '').replace(/^/, '續・'), value: tail }
+      if (tail) rest[0] = { ...f, label: continued(f.label), value: tail }
       else rest.shift()
     }
     // 續卡重複標題，避免「過敏」等資訊看不出是誰的
@@ -124,7 +130,7 @@ export function paginate(sections: Section[], title: string): Section[][] {
       const cost = entryCost(entry) + titleCost
       const put = (e: Entry, c: number) => {
         if (open) card[card.length - 1].entries.push(e)
-        else card.push({ title: started ? `${section.title}（續）` : section.title, entries: [e] })
+        else card.push({ title: started ? t('{0}（續）', section.title) : section.title, entries: [e] })
         started = true
         used += c
       }

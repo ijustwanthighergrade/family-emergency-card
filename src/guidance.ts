@@ -1,3 +1,5 @@
+import type { Key, Lang } from './i18n'
+
 /**
  * 各步驟的官方建議。文字取自官方頁面原文或僅刪節，不自行增加數字或做法。
  * 更新內容時必須重新打開來源核對，並一併修改 CHECKED_ON。
@@ -5,26 +7,25 @@
 export const CHECKED_ON = '2026-12-27'
 
 export interface Source {
-  name: string
+  name: Key
   url: string
 }
 
 export interface Guidance {
   /** 永遠顯示的重點 */
-  key: string
-  groups: { heading: string; lines: string[] }[]
+  key: Key
+  groups: { heading: Key; lines: Key[] }[]
   /** 官方查詢工具：以明顯的連結呈現 */
   tools?: Source[]
   sources: Source[]
 }
 
-const MND = '國防部全民防衛動員署'
-const GO_BAG: Source = { name: `${MND}：緊急避難包`, url: 'https://prepare.mnd.gov.tw/emergency-supplies/go-bag' }
+const GO_BAG: Source = { name: '國防部全民防衛動員署：緊急避難包', url: 'https://prepare.mnd.gov.tw/emergency-supplies/go-bag' }
 const HOME: Source = {
-  name: `${MND}：日常居家儲備`,
+  name: '國防部全民防衛動員署：日常居家儲備',
   url: 'https://prepare.mnd.gov.tw/emergency-supplies/household-supplies',
 }
-const RESPONSES: Source = { name: `${MND}：緊急應變`, url: 'https://prepare.mnd.gov.tw/emergency-responses' }
+const RESPONSES: Source = { name: '國防部全民防衛動員署：緊急應變', url: 'https://prepare.mnd.gov.tw/emergency-responses' }
 const NPA: Source = { name: '內政部警政署：防空疏散避難專區', url: 'https://adr.npa.gov.tw/' }
 const MOE: Source = {
   name: '教育部：家庭防災卡使用說明（112 年，Word 檔）',
@@ -166,3 +167,7 @@ export const GUIDANCE: Guidance[] = [
     sources: [GO_BAG, RESPONSES],
   },
 ]
+
+/** 國防部《台灣全民安全指引》。目前只找到中文、英文與泰文版，其他語言連到英文版。 */
+export const handbookUrl = (lang: Lang) =>
+  `https://prepare.mnd.gov.tw/assets/pdf/manual.${lang === 'zh' ? 'zh-Hant' : lang === 'th' ? 'th' : 'en'}.pdf`

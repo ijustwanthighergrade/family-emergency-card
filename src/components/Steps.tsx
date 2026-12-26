@@ -1,4 +1,5 @@
 import { useId, useRef, useState } from 'react'
+import { t } from '../i18n'
 import { ENOUGH_STEP, LAST_STEP, STEP_TITLES, type StepProgress } from '../steps'
 
 interface TimelineProps {
@@ -19,7 +20,7 @@ export function Timeline({ step, progress, onGo }: TimelineProps) {
   return (
     <nav
       className="timeline"
-      aria-label="填寫進度"
+      aria-label={t('填寫進度')}
       onKeyDown={(e) => {
         if (e.key !== 'Escape' || !open) return
         setOpen(false)
@@ -28,10 +29,10 @@ export function Timeline({ step, progress, onGo }: TimelineProps) {
     >
       <div className="timeline-now">
         <p>
-          第 {step + 1} 步，共 {STEP_TITLES.length} 步
+          {t('第 {0} 步，共 {1} 步', step + 1, STEP_TITLES.length)}
         </p>
         <button ref={toggle} type="button" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}>
-          所有步驟
+          {t('所有步驟')}
         </button>
         <div className="dots" aria-hidden="true">
           {progress.map((p, i) => (
@@ -58,7 +59,7 @@ export function Timeline({ step, progress, onGo }: TimelineProps) {
               </span>
               <span>
                 <span className="sr-only">{i + 1}. </span>
-                <span className="step-name">{title}</span>
+                <span className="step-name">{t(title)}</span>
                 <span className="small">{progress[i].note}</span>
               </span>
             </button>
@@ -75,17 +76,17 @@ export function StepButtons(props: { step: number; onGo: (step: number) => void;
     <div className="step-buttons">
       {step < LAST_STEP && (
         <button type="button" className="primary" onClick={() => onGo(step + 1)}>
-          下一步：{STEP_TITLES[step + 1]}
+          {t('下一步：{0}', t(STEP_TITLES[step + 1]))}
         </button>
       )}
       {step >= ENOUGH_STEP && (
         <button type="button" className={step === LAST_STEP ? 'primary' : undefined} onClick={onPreview}>
-          去預覽、列印與下載
+          {t('去預覽、列印與下載')}
         </button>
       )}
       {step > 0 && (
         <button type="button" onClick={() => onGo(step - 1)}>
-          上一步
+          {t('上一步')}
         </button>
       )}
     </div>

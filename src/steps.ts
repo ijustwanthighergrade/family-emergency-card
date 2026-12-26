@@ -1,3 +1,4 @@
+import { t, type Key } from './i18n'
 import type { SaveState } from './components/DataPanel'
 import { careHasContent, type CardData } from './model'
 
@@ -8,7 +9,7 @@ export const STEP_TITLES = [
   '個別照護需求',
   '準備清單',
   '保存、備份與清除',
-] as const
+] as const satisfies readonly Key[]
 
 export const LAST_STEP = STEP_TITLES.length - 1
 /** 從這一步（集合與失聯計畫）開始，內容已足夠先看卡片 */
@@ -23,9 +24,9 @@ export interface StepProgress {
 /** 進度軸上每一步的狀態，順序與 STEP_TITLES 相同。只描述填了沒，不代表安全程度。 */
 export function stepProgress(data: CardData, save: SaveState): StepProgress[] {
   const has = (s: string) => s.trim() !== ''
-  const required = (items: [string, boolean][]): StepProgress => {
-    const missing = items.filter(([, ok]) => !ok).map(([label]) => label)
-    return missing.length ? { done: false, note: `還缺：${missing.join('、')}` } : { done: true, note: '已填好' }
+  const required = (items: [Key, boolean][]): StepProgress => {
+    const missing = items.filter(([, ok]) => !ok).map(([label]) => t(label))
+    return missing.length ? { done: false, note: t('還缺：{0}', missing.join(t('、'))) } : { done: true, note: t('已填好') }
   }
   const care = data.care.filter(careHasContent).length
   const left = data.checklist.filter((i) => has(i.text) && !i.checked).length
@@ -43,10 +44,10 @@ export function stepProgress(data: CardData, save: SaveState): StepProgress[] {
       ['備用地點', has(data.backupPlace.name)],
       ['聯絡不到時的約定', has(data.lostContactPlan)],
     ]),
-    { done: care > 0, note: care ? `已填 ${care} 筆` : '選填' },
-    left ? { done: false, note: `${left} 項未準備` } : { done: data.checklist.length > 0, note: '都已勾選' },
+    { done: care > 0, note: care ? t('已填 {0} 筆', care) : t('選填') },
+    left ? { done: false, note: t('{0} 項未準備', left) } : { done: data.checklist.length > 0, note: t('都已勾選') },
     save.kind === 'saved'
-      ? { done: true, note: '已保存草稿' }
-      : { done: false, note: save.kind === 'failed' ? '保存失敗' : '選填，未保存草稿' },
+      ? { done: true, note: t('已保存草稿') }
+      : { done: false, note: save.kind === 'failed' ? t('保存失敗') : t('選填，未保存草稿') },
   ]
 }

@@ -2,6 +2,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import cardCss from './card.css?inline'
 import type { Variant } from './cardView'
 import { CardDocument } from './components/CardDocument'
+import { langTag, t } from './i18n'
 import type { CardData } from './model'
 
 const PAGE_CSS = `
@@ -18,17 +19,17 @@ body{margin:0;padding:16px;background:#fff}
  */
 export function buildOfflineHtml(data: CardData, variant: Variant): string {
   const markup = renderToStaticMarkup(
-    <html lang="zh-Hant-TW">
+    <html lang={langTag()}>
       <head>
         <meta charSet="utf-8" />
         <meta httpEquiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
-        <title>家庭應變卡</title>
+        <title>{t('家庭應變卡')}</title>
         <style dangerouslySetInnerHTML={{ __html: cardCss + PAGE_CSS }} />
       </head>
       <body>
         <div className="page">
-          <p className="keep">這個檔案可離線閱讀，沒有加密，可能含個人資料，請自行妥善保管。</p>
+          <p className="keep">{t('這個檔案可離線閱讀，沒有加密，可能含個人資料，請自行妥善保管。')}</p>
           <CardDocument data={data} variant={variant} level={1} />
         </div>
       </body>

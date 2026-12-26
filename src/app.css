@@ -287,6 +287,17 @@ a {
   padding: 0.5rem 1rem;
   text-decoration: none;
 }
+.language {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.5rem;
+  margin: 0.5rem 0;
+}
+.language select {
+  max-width: 100%;
+  width: auto;
+}
 .text-size {
   align-items: center;
   display: flex;

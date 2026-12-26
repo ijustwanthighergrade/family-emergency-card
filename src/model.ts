@@ -1,3 +1,5 @@
+import { allVersions, t, type Key } from './i18n'
+
 export const SCHEMA_VERSION = 1
 export const APP_ID = 'family-emergency-card'
 
@@ -81,7 +83,7 @@ export const CARE_FIELDS = [
   { key: 'assistive', label: '輔具' },
   { key: 'communication', label: '溝通需求' },
   { key: 'petNeeds', label: '寵物需求' },
-] as const satisfies readonly { key: keyof CareNeed; label: string }[]
+] as const satisfies readonly { key: keyof CareNeed; label: Key }[]
 
 /** 不用 crypto.randomUUID：它在非 HTTPS 的區網網址（例如用手機連開發機）不可用。 */
 export function newId(): string {
@@ -112,11 +114,12 @@ export const newCare = (): CareNeed => ({
 
 export const newChecklistItem = (text = ''): ChecklistItem => ({ id: newId(), text, checked: false })
 
-const BASE_CHECKLIST = ['飲水與食物', '必要藥品', '手電筒', '行動電源與充電線', '紙本聯絡資料', '個人衛生與照護用品']
+const DEFAULT_TITLE = '我們家的應變卡' satisfies Key
+const BASE_CHECKLIST = ['飲水與食物', '必要藥品', '手電筒', '行動電源與充電線', '紙本聯絡資料', '個人衛生與照護用品'] as const satisfies readonly Key[]
 
 export function createEmptyData(): CardData {
   return {
-    title: '我們家的應變卡',
+    title: t(DEFAULT_TITLE),
     confirmedOn: '',
     members: [newMember()],
     contacts: [newContact()],
@@ -125,10 +128,25 @@ export function createEmptyData(): CardData {
     backupPlace: { name: '', detail: '' },
     lostContactPlan: '',
     care: [],
-    checklist: BASE_CHECKLIST.map((t) => newChecklistItem(t)),
+    checklist: BASE_CHECKLIST.map((k) => newChecklistItem(t(k))),
     careInFull: false,
     careInCompact: false,
   }
+}
+
+/** 切換語言時，只翻譯使用者沒改過的預設內容；自己填的文字一律不動。沒有變化時回傳原物件。 */
+export function translateDefaults(data: CardData): CardData {
+  const swap = (text: string, keys: readonly Key[]) => {
+    const key = keys.find((k) => allVersions(k).includes(text))
+    return key ? t(key) : text
+  }
+  const title = swap(data.title, [DEFAULT_TITLE])
+  const checklist = data.checklist.map((i) => {
+    const text = swap(i.text, BASE_CHECKLIST)
+    return text === i.text ? i : { ...i, text }
+  })
+  if (title === data.title && checklist.every((i, n) => i === data.checklist[n])) return data
+  return { ...data, title, checklist }
 }
 
 const filled = (s: string) => s.trim() !== ''
@@ -137,10 +155,10 @@ export const contactHasContent = (c: Contact) => [c.name, c.relation, c.phone, c
 export const careHasContent = (c: CareNeed) => CARE_FIELDS.some(({ key }) => filled(c[key]))
 
 export function memberLabel(data: CardData, id: string): string {
-  if (id === HOUSEHOLD) return '全家／寵物'
+  if (id === HOUSEHOLD) return t('全家／寵物')
   const i = data.members.findIndex((m) => m.id === id)
-  if (i < 0) return '尚未指定成員'
-  return data.members[i].name.trim() || `成員 ${i + 1}（尚未填寫姓名）`
+  if (i < 0) return t('尚未指定成員')
+  return data.members[i].name.trim() || t('成員 {0}（尚未填寫姓名）', i + 1)
 }
 
 /** 刪除成員時一併刪除其照護資料，避免敏感資料變成無主或被誤掛到別人身上。 */

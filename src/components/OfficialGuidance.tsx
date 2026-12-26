@@ -1,11 +1,12 @@
-import { CHECKED_ON, GUIDANCE, type Source } from '../guidance'
+import { CHECKED_ON, GUIDANCE, handbookUrl, type Source } from '../guidance'
+import { getLang, t } from '../i18n'
 
 /** 連到官方網站。不帶任何填寫內容，也不送出來源網址。 */
 function ExternalLink({ s, className }: { s: Source; className?: string }) {
   return (
     <a className={className} href={s.url} target="_blank" rel="noopener noreferrer">
-      {s.name}
-      <span className="sr-only">（另開新分頁）</span>
+      {t(s.name)}
+      <span className="sr-only">{t('（另開新分頁）')}</span>
     </a>
   )
 }
@@ -14,28 +15,34 @@ export function OfficialGuidance({ step }: { step: number }) {
   const g = GUIDANCE[step]
   return (
     <aside className="guidance" aria-labelledby="guidance-title">
-      <h3 id="guidance-title">官方怎麼建議</h3>
-      <p>{g.key}</p>
+      <h3 id="guidance-title">{t('官方怎麼建議')}</h3>
+      <p>{t(g.key)}</p>
       {g.tools && (
         <div className="guidance-tools">
-          {g.tools.map((t) => (
-            <ExternalLink key={t.url} s={t} className="link-button" />
+          {g.tools.map((tool) => (
+            <ExternalLink key={tool.url} s={tool} className="link-button" />
           ))}
         </div>
       )}
+      {getLang() !== 'zh' && (
+        <p className="hint">
+          {t('翻譯尚未經母語人士校對，不是官方譯文。看不懂或不確定時，請看官方手冊。')}{' '}
+          <ExternalLink s={{ name: '官方手冊（PDF）', url: handbookUrl(getLang()) }} />
+        </p>
+      )}
       <details>
-        <summary>看詳細建議與出處</summary>
+        <summary>{t('看詳細建議與出處')}</summary>
         {g.groups.map((group) => (
           <div key={group.heading}>
-            <h4>{group.heading}</h4>
+            <h4>{t(group.heading)}</h4>
             <ul>
               {group.lines.map((l) => (
-                <li key={l}>{l}</li>
+                <li key={l}>{t(l)}</li>
               ))}
             </ul>
           </div>
         ))}
-        <h4>資料來源（{CHECKED_ON} 查核）</h4>
+        <h4>{t('資料來源（{0} 查核）', CHECKED_ON)}</h4>
         <ul>
           {g.sources.map((s) => (
             <li key={s.url}>
@@ -44,7 +51,7 @@ export function OfficialGuidance({ step }: { step: number }) {
           ))}
         </ul>
         <p className="hint">
-          以上為摘錄，內容可能更新，請以官方最新公告為準。本工具不是官方製作，也未經官方認可。
+          {t('以上為摘錄，內容可能更新，請以官方最新公告為準。本工具不是官方製作，也未經官方認可。')}
         </p>
       </details>
     </aside>

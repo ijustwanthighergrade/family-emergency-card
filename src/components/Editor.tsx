@@ -19,6 +19,7 @@ import {
   type Contact,
   type Place,
 } from '../model'
+import { t } from '../i18n'
 import type { ConfirmRequest } from './ConfirmDialog'
 import { CheckField, Panel, TextField, useListFocus } from './Fields'
 
@@ -36,8 +37,8 @@ function Row(props: { id: string; legend: string; inline?: boolean; onRemove: ()
       <legend>{props.legend}</legend>
       <div className="row-body">
         {props.children}
-        <button type="button" className="remove" aria-label={`刪除${props.legend}`} onClick={props.onRemove}>
-          刪除{!props.inline && props.legend}
+        <button type="button" className="remove" aria-label={t('刪除{0}', props.legend)} onClick={props.onRemove}>
+          {props.inline ? t('刪除') : t('刪除{0}', props.legend)}
         </button>
       </div>
     </fieldset>
@@ -51,7 +52,7 @@ function AddButton(props: { label: string; count: number; max: number; onAdd: ()
       <button type="button" data-add className="add" aria-disabled={full} onClick={() => !full && props.onAdd()}>
         ＋ {props.label}
       </button>
-      {full && <p className="hint">已達 {props.max} 筆上限。</p>}
+      {full && <p className="hint">{t('已達 {0} 筆上限。', props.max)}</p>}
     </>
   )
 }
@@ -66,15 +67,15 @@ function Basics({ data, update, confirm, announce }: Props) {
     const run = () => {
       focus.afterRemove(data.members, id)
       update((d) => removeMember(d, id))
-      announce(`已刪除${legend}`)
+      announce(t('已刪除{0}', legend))
     }
     const linked = data.care.filter((c) => c.memberId === id && careHasContent(c)).length
     const name = data.members.find((m) => m.id === id)?.name.trim()
     if (linked || name) {
       confirm({
-        title: `刪除${name ? `「${name}」` : legend}？`,
-        body: linked ? `這位成員的 ${linked} 筆照護需求也會一起刪除。` : '刪除後無法復原。',
-        confirmLabel: '刪除',
+        title: name ? t('刪除「{0}」？', name) : t('刪除{0}？', legend),
+        body: linked ? t('這位成員的 {0} 筆照護需求也會一起刪除。', linked) : t('刪除後無法復原。'),
+        confirmLabel: t('刪除'),
         onConfirm: run,
       })
     } else run()
@@ -82,16 +83,16 @@ function Basics({ data, update, confirm, announce }: Props) {
   return (
     <Panel
       step={0}
-      intro="可以只填暱稱。不需要身分證字號、生日或完整住址。"
+      intro={t('可以只填暱稱。不需要身分證字號、生日或完整住址。')}
     >
       <TextField
-        label="卡片名稱"
+        label={t('卡片名稱')}
         value={data.title}
         max={L.title}
         onChange={(title) => update((d) => ({ ...d, title }))}
       />
       <div className="field-block">
-        <label htmlFor={dateId}>最後確認日期</label>
+        <label htmlFor={dateId}>{t('最後確認日期')}</label>
         <div className="inline">
           <input
             id={dateId}
@@ -104,15 +105,15 @@ function Basics({ data, update, confirm, announce }: Props) {
             }}
           />
           <button type="button" onClick={() => update((d) => ({ ...d, confirmedOn: localDate() }))}>
-            填入今天
+            {t('填入今天')}
           </button>
         </div>
       </div>
       <div ref={focus.ref}>
         {data.members.map((m, i) => (
-          <Row key={m.id} id={m.id} inline legend={`成員 ${i + 1}`} onRemove={() => remove(m.id, `成員 ${i + 1}`)}>
+          <Row key={m.id} id={m.id} inline legend={t('成員 {0}', i + 1)} onRemove={() => remove(m.id, t('成員 {0}', i + 1))}>
             <TextField
-              label="姓名或暱稱"
+              label={t('姓名或暱稱')}
               value={m.name}
               max={L.name}
               onChange={(name) => update((d) => ({ ...d, members: replace(d.members, m.id, { name }) }))}
@@ -120,7 +121,7 @@ function Basics({ data, update, confirm, announce }: Props) {
           </Row>
         ))}
         <AddButton
-          label="新增成員"
+          label={t('新增成員')}
           count={data.members.length}
           max={COUNT_LIMITS.members}
           onAdd={() => {
@@ -142,13 +143,13 @@ function Contacts({ data, update, confirm, announce }: Props) {
     const run = () => {
       focus.afterRemove(data.contacts, c.id)
       update((d) => removeContact(d, c.id))
-      announce(`已刪除${legend}`)
+      announce(t('已刪除{0}', legend))
     }
     if (contactHasContent(c)) {
       confirm({
-        title: `刪除${c.name.trim() ? `「${c.name.trim()}」` : legend}？`,
-        body: '刪除後無法復原。',
-        confirmLabel: '刪除',
+        title: c.name.trim() ? t('刪除「{0}」？', c.name.trim()) : t('刪除{0}？', legend),
+        body: t('刪除後無法復原。'),
+        confirmLabel: t('刪除'),
         onConfirm: run,
       })
     } else run()
@@ -156,50 +157,51 @@ function Contacts({ data, update, confirm, announce }: Props) {
   return (
     <Panel
       step={1}
-      intro="手機沒電時就查不到通訊錄，請把重要的電話寫下來。"
+      intro={t('手機沒電時就查不到通訊錄，請把重要的電話寫下來。')}
     >
       <p className="notice">
-        <strong>外地聯絡人</strong>：住在其他縣市或國外、可以幫家人互相轉達消息的人。請從下面選一位標示。
+        <strong>{t('{0}：', t('外地聯絡人'))}</strong>
+        {t('住在其他縣市或國外、可以幫家人互相轉達消息的人。請從下面選一位標示。')}
       </p>
       <div ref={focus.ref}>
         {data.contacts.map((c, i) => {
-          const legend = `聯絡人 ${i + 1}`
+          const legend = t('聯絡人 {0}', i + 1)
           return (
             <Row key={c.id} id={c.id} legend={legend} onRemove={() => remove(c, legend)}>
-              <TextField label="姓名或稱呼" value={c.name} max={L.name} onChange={(name) => set(c.id, { name })} />
+              <TextField label={t('姓名或稱呼')} value={c.name} max={L.name} onChange={(name) => set(c.id, { name })} />
               <TextField
-                label="關係"
+                label={t('關係')}
                 value={c.relation}
                 max={L.relation}
                 onChange={(relation) => set(c.id, { relation })}
               />
               <TextField
-                label="電話"
+                label={t('電話')}
                 type="tel"
                 value={c.phone}
                 max={L.phone}
-                hint="可以包含國碼、空格、連字號與分機。"
+                hint={t('可以包含國碼、空格、連字號與分機。')}
                 onChange={(phone) => set(c.id, { phone })}
               />
               <TextField
-                label="備註（選填）"
+                label={t('備註（選填）')}
                 multiline
                 value={c.note}
                 max={L.note}
                 onChange={(note) => set(c.id, { note })}
               />
               <CheckField
-                label="設為外地聯絡人"
+                label={t('設為外地聯絡人')}
                 checked={data.outOfAreaContactId === c.id}
                 hint={
                   data.outOfAreaContactId && data.outOfAreaContactId !== c.id
-                    ? '只能設一位，改選會取代原本的人。'
+                    ? t('只能設一位，改選會取代原本的人。')
                     : undefined
                 }
                 onChange={(on) => update((d) => ({ ...d, outOfAreaContactId: on ? c.id : null }))}
               />
               <CheckField
-                label="放進隨身精簡卡"
+                label={t('放進隨身精簡卡')}
                 checked={c.inCompact}
                 onChange={(inCompact) => set(c.id, { inCompact })}
               />
@@ -207,7 +209,7 @@ function Contacts({ data, update, confirm, announce }: Props) {
           )
         })}
         <AddButton
-          label="新增聯絡人"
+          label={t('新增聯絡人')}
           count={data.contacts.length}
           max={COUNT_LIMITS.contacts}
           onAdd={() => {
@@ -226,18 +228,18 @@ function PlaceFields(props: { legend: string; hint: string; place: Place; onChan
     <fieldset className="row">
       <legend>{props.legend}</legend>
       <TextField
-        label="地點"
+        label={t('地點')}
         value={props.place.name}
         max={L.place}
         hint={props.hint}
         onChange={(name) => props.onChange({ ...props.place, name })}
       />
       <TextField
-        label="補充說明（選填）"
+        label={t('補充說明（選填）')}
         multiline
         value={props.place.detail}
         max={L.placeDetail}
-        hint="例如哪個入口、附近地標、輪椅或推車怎麼進出。"
+        hint={t('例如哪個入口、附近地標、輪椅或推車怎麼進出。')}
         onChange={(detail) => props.onChange({ ...props.place, detail })}
       />
     </fieldset>
@@ -250,26 +252,26 @@ function Meeting({ data, update }: Props) {
       step={2}
     >
       <p className="notice">
-        集合地點與路線請先和家人一起確認、實際走過。真正需要移動時，仍以現場安全狀況與官方指示為準。這個工具不會推薦避難地點，也不會判斷路線是否安全。
+        {t('集合地點與路線請先和家人一起確認、實際走過。真正需要移動時，仍以現場安全狀況與官方指示為準。這個工具不會推薦避難地點，也不會判斷路線是否安全。')}
       </p>
       <PlaceFields
-        legend="第一集合地點"
-        hint="全家都知道、走得到的地方。"
+        legend={t('第一集合地點')}
+        hint={t('全家都知道、走得到的地方。')}
         place={data.primaryPlace}
         onChange={(primaryPlace) => update((d) => ({ ...d, primaryPlace }))}
       />
       <PlaceFields
-        legend="備用集合地點"
-        hint="第一地點到不了時改去這裡。"
+        legend={t('備用集合地點')}
+        hint={t('第一地點到不了時改去這裡。')}
         place={data.backupPlace}
         onChange={(backupPlace) => update((d) => ({ ...d, backupPlace }))}
       />
       <TextField
-        label="聯絡不到彼此時，我們約定怎麼做"
+        label={t('聯絡不到彼此時，我們約定怎麼做')}
         multiline
         value={data.lostContactPlan}
         max={L.plan}
-        hint="例如先傳訊息給誰、在集合地點等多久、誰去接孩子。"
+        hint={t('例如先傳訊息給誰、在集合地點等多久、誰去接孩子。')}
         onChange={(lostContactPlan) => update((d) => ({ ...d, lostContactPlan }))}
       />
     </Panel>
@@ -284,33 +286,33 @@ function Care({ data, update, confirm, announce }: Props) {
     const run = () => {
       focus.afterRemove(data.care, c.id)
       update((d) => ({ ...d, care: d.care.filter((x) => x.id !== c.id) }))
-      announce(`已刪除${legend}`)
+      announce(t('已刪除{0}', legend))
     }
     if (careHasContent(c)) {
-      confirm({ title: `刪除${legend}？`, body: '刪除後無法復原。', confirmLabel: '刪除', onConfirm: run })
+      confirm({ title: t('刪除{0}？', legend), body: t('刪除後無法復原。'), confirmLabel: t('刪除'), onConfirm: run })
     } else run()
   }
   return (
     <Panel
       step={3}
-      intro="請依醫師、藥師或照護者給你的資訊填寫。這個工具不提供診斷、劑量或醫療建議。"
+      intro={t('請依醫師、藥師或照護者給你的資訊填寫。這個工具不提供診斷、劑量或醫療建議。')}
     >
       <div ref={focus.ref}>
         {data.care.map((c, i) => {
-          const legend = `照護需求 ${i + 1}`
+          const legend = t('照護需求 {0}', i + 1)
           const sel = `${base}-${c.id}`
           const unassigned = c.memberId === '' && careHasContent(c)
           return (
             <Row key={c.id} id={c.id} legend={legend} onRemove={() => remove(c, legend)}>
               <div className="field-block">
-                <label htmlFor={sel}>這是誰的需求</label>
+                <label htmlFor={sel}>{t('這是誰的需求')}</label>
                 <select
                   id={sel}
                   value={c.memberId}
                   aria-describedby={unassigned ? `${sel}-warn` : undefined}
                   onChange={(e) => set(c.id, { memberId: e.target.value })}
                 >
-                  <option value="">請選擇</option>
+                  <option value="">{t('請選擇')}</option>
                   {data.members.map((m) => (
                     <option key={m.id} value={m.id}>
                       {memberLabel(data, m.id)}
@@ -320,14 +322,14 @@ function Care({ data, update, confirm, announce }: Props) {
                 </select>
                 {unassigned && (
                   <p className="field-warning" id={`${sel}-warn`}>
-                    注意：還沒選擇是誰，卡片上會顯示「尚未指定成員」。
+                    {t('注意：還沒選擇是誰，卡片上會顯示「尚未指定成員」。')}
                   </p>
                 )}
               </div>
               {CARE_FIELDS.map(({ key, label }) => (
                 <TextField
                   key={key}
-                  label={label}
+                  label={t(label)}
                   multiline
                   value={c[key]}
                   max={L.care}
@@ -338,7 +340,7 @@ function Care({ data, update, confirm, announce }: Props) {
           )
         })}
         <AddButton
-          label="新增照護需求"
+          label={t('新增照護需求')}
           count={data.care.length}
           max={COUNT_LIMITS.care}
           onAdd={() => {
@@ -349,15 +351,15 @@ function Care({ data, update, confirm, announce }: Props) {
         />
       </div>
       <fieldset className="row">
-        <legend>要不要印在卡片上</legend>
-        <p className="hint">卡片遺失時，撿到的人看得到這些內容。預設都不放入。</p>
+        <legend>{t('要不要印在卡片上')}</legend>
+        <p className="hint">{t('卡片遺失時，撿到的人看得到這些內容。預設都不放入。')}</p>
         <CheckField
-          label="放進家庭完整版"
+          label={t('放進家庭完整版')}
           checked={data.careInFull}
           onChange={(careInFull) => update((d) => ({ ...d, careInFull }))}
         />
         <CheckField
-          label="放進隨身精簡卡"
+          label={t('放進隨身精簡卡')}
           checked={data.careInCompact}
           onChange={(careInCompact) => update((d) => ({ ...d, careInCompact }))}
         />
@@ -371,19 +373,19 @@ function Checklist({ data, update, announce }: Props) {
   return (
     <Panel
       step={4}
-      intro="用來提醒準備進度，不代表勾滿就能確保安全。需要的數量請依家庭狀況與官方指引決定。"
+      intro={t('用來提醒準備進度，不代表勾滿就能確保安全。需要的數量請依家庭狀況與官方指引決定。')}
     >
       <div ref={focus.ref}>
         <ul className="checklist">
           {data.checklist.map((item, i) => {
-            const name = item.text.trim() || `項目 ${i + 1}`
+            const name = item.text.trim() || t('項目 {0}', i + 1)
             return (
               <li key={item.id} data-row={item.id} tabIndex={-1} aria-label={name}>
                 <label className="box">
                   <input
                     type="checkbox"
                     checked={item.checked}
-                    aria-label={`已準備：${name}`}
+                    aria-label={t('已準備：{0}', name)}
                     onChange={(e) => {
                       const checked = e.target.checked
                       update((d) => ({ ...d, checklist: replace(d.checklist, item.id, { checked }) }))
@@ -391,7 +393,7 @@ function Checklist({ data, update, announce }: Props) {
                   />
                 </label>
                 <TextField
-                  label={`項目 ${i + 1}`}
+                  label={t('項目 {0}', i + 1)}
                   value={item.text}
                   max={L.checklist}
                   onChange={(text) => update((d) => ({ ...d, checklist: replace(d.checklist, item.id, { text }) }))}
@@ -399,21 +401,21 @@ function Checklist({ data, update, announce }: Props) {
                 <button
                   type="button"
                   className="remove"
-                  aria-label={`刪除${name}`}
+                  aria-label={t('刪除{0}', name)}
                   onClick={() => {
                     focus.afterRemove(data.checklist, item.id)
                     update((d) => ({ ...d, checklist: d.checklist.filter((x) => x.id !== item.id) }))
-                    announce(`已刪除${name}`)
+                    announce(t('已刪除{0}', name))
                   }}
                 >
-                  刪除
+                  {t('刪除')}
                 </button>
               </li>
             )
           })}
         </ul>
         <AddButton
-          label="新增項目"
+          label={t('新增項目')}
           count={data.checklist.length}
           max={COUNT_LIMITS.checklist}
           onAdd={() => {
