@@ -1,0 +1,73 @@
+import { describe, expect, it } from 'vitest'
+import { parseBackup, serializeBackup } from '../src/backup'
+import { COUNT_LIMITS, createEmptyData, newMember, removeContact, removeMember, TEXT_LIMITS } from '../src/model'
+import { fictional } from './fixtures'
+
+/** 修改序列化後的備份再解析，模擬損壞或被竄改的檔案 */
+function tampered(change: (root: any) => void) {
+  const root = JSON.parse(serializeBackup(fictional()))
+  change(root)
+  return parseBackup(JSON.stringify(root))
+}
+const errorOf = (r: ReturnType<typeof parseBackup>) => (r.ok ? '' : r.error)
+
+describe('備份往返', () => {
+  it('匯出後匯入內容完全相同', () => {
+    for (const data of [fictional(), createEmptyData()]) {
+      expect(parseBackup(serializeBackup(data))).toEqual({ ok: true, data })
+    }
+  })
+  it('接受檔頭 BOM', () => {
+    expect(parseBackup('\uFEFF' + serializeBackup(fictional())).ok).toBe(true)
+  })
+  it('填滿介面上限的資料仍可匯入', () => {
+    const d = createEmptyData()
+    d.members = Array.from({ length: COUNT_LIMITS.members }, () => ({ ...newMember(), name: '字'.repeat(TEXT_LIMITS.name) }))
+    d.lostContactPlan = '字'.repeat(TEXT_LIMITS.plan)
+    expect(parseBackup(serializeBackup(d)).ok).toBe(true)
+  })
+})
+
+describe('拒絕不正確的檔案', () => {
+  it.each(['', '{', 'null', '[]', '"x"', '{}'])('拒絕 %j', (raw) => {
+    expect(parseBackup(raw).ok).toBe(false)
+  })
+  it('不支援的版本有清楚說明', () => {
+    expect(errorOf(tampered((r) => (r.schemaVersion = 2)))).toContain('不支援的備份版本')
+    expect(errorOf(tampered((r) => (r.schemaVersion = '1')))).toContain('不支援的備份版本')
+  })
+  it.each<[string, (r: any) => void]>([
+    ['文字欄位是數字', (r) => (r.data.title = 1)],
+    ['缺少欄位', (r) => delete r.data.lostContactPlan],
+    ['文字過長', (r) => (r.data.lostContactPlan = 'x'.repeat(TEXT_LIMITS.plan * 2 + 1))],
+    ['筆數過多', (r) => (r.data.members = Array.from({ length: 21 }, (_, i) => ({ id: `m${i}`, name: '' })))],
+    ['陣列是物件', (r) => (r.data.contacts = {})],
+    ['布林值是字串', (r) => (r.data.careInFull = 'false')],
+    ['不存在的日期', (r) => (r.data.confirmedOn = '2026-02-30')],
+    ['日期欄位夾帶 HTML', (r) => (r.data.confirmedOn = '<b>1</b>')],
+    ['識別碼重複', (r) => (r.data.contacts[1].id = r.data.contacts[0].id)],
+    ['識別碼含特殊字元', (r) => (r.data.checklist[0].id = '"]')],
+    ['照護對應到不存在的成員', (r) => (r.data.care[0].memberId = 'nobody')],
+    ['外地聯絡人不存在', (r) => (r.data.outOfAreaContactId = 'nobody')],
+  ])('%s', (_name, change) => {
+    expect(tampered(change).ok).toBe(false)
+  })
+  it('丟棄未知欄位', () => {
+    const r = tampered((x) => {
+      x.data.extra = 'x'
+      x.data.members[0].extra = 'x'
+    })
+    expect(r.ok && JSON.stringify(r.data)).not.toContain('extra')
+  })
+})
+
+describe('刪除時的關聯資料', () => {
+  it('刪除成員會一起刪除其照護資料', () => {
+    const d = fictional()
+    expect(removeMember(d, d.members[0].id).care).toEqual([])
+  })
+  it('刪除外地聯絡人會清掉標示', () => {
+    const d = fictional()
+    expect(removeContact(d, d.outOfAreaContactId!).outOfAreaContactId).toBeNull()
+  })
+})

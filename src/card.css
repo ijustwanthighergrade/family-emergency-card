@@ -1,0 +1,121 @@
+/* 卡片樣式：畫面預覽、列印、離線 HTML 共用。只用黑白與框線，不靠背景色傳達資訊。 */
+.card-doc {
+  color: #111;
+  font-family: system-ui, -apple-system, 'Segoe UI', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif;
+  font-size: 16px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.card-doc * {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+.card-doc .field,
+.card-doc .entry-heading {
+  white-space: pre-wrap;
+}
+.card-doc .label,
+.card-doc .entry-heading {
+  font-weight: 700;
+}
+.card-doc .phone {
+  display: inline-block;
+  max-width: 100%;
+  white-space: pre-wrap;
+}
+.card-doc .missing {
+  color: #555;
+}
+.card-doc h1,
+.card-doc h2,
+.card-doc h3,
+.card-doc h4,
+.card-doc .entry-heading {
+  break-after: avoid;
+  color: inherit;
+}
+
+.full {
+  background: #fff;
+  border: 1px solid #111;
+  padding: 1.25em;
+}
+.full .card-title {
+  font-size: 1.6em;
+  line-height: 1.3;
+}
+.full .section-title {
+  border-bottom: 2px solid #111;
+  font-size: 1.15em;
+  margin: 1.1em 0 0.5em;
+}
+.full .entry {
+  break-inside: avoid;
+  margin-bottom: 0.5em;
+}
+.full .note {
+  font-size: 0.9em;
+  margin-top: 0.4em;
+}
+.full .foot {
+  border-top: 1px solid #111;
+  margin-top: 1.2em;
+  padding-top: 0.5em;
+}
+.full p {
+  orphans: 2;
+  widows: 2;
+}
+
+/* 隨身卡：90 × 65 mm。列印字級 9.5pt（1em ≈ 3.351mm），畫面用 16px 等比例放大。 */
+.compact {
+  display: grid;
+  gap: 1em;
+  grid-template-columns: minmax(0, 26.85em);
+  line-height: 1.35;
+}
+.pocket {
+  background: #fff;
+  border: 1px dashed #111;
+  break-inside: avoid;
+  min-height: 19.4em;
+  padding: 0.8em 1em;
+}
+.pocket .card-title {
+  font-size: 1em;
+  line-height: 1.35;
+}
+.pocket .meta {
+  border-bottom: 1px solid #111;
+  margin-bottom: 0.2em;
+}
+.pocket .section-title {
+  font-size: 1em;
+  line-height: 1.35;
+  margin-top: 0.25em;
+  text-decoration: underline;
+}
+.pocket .entry {
+  margin-bottom: 0.3em;
+}
+
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 12mm;
+  }
+  .full {
+    border: 0;
+    font-size: 12pt;
+    padding: 0;
+  }
+  .compact {
+    font-size: 9.5pt;
+    gap: 3mm;
+    grid-template-columns: 90mm 90mm;
+  }
+  .pocket {
+    min-height: 65mm;
+  }
+}

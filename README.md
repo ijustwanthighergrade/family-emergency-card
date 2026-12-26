@@ -1,0 +1,84 @@
+# 安心同行｜家庭應變卡
+
+在自己的裝置上整理家人的聯絡方式、集合地點與照護需求，產生可列印、可離線閱讀的家庭應變卡。
+適用於地震、颱風、停電、通訊中斷等情境。
+
+這是家庭計畫整理工具，不是官方警報、救援派遣或醫療服務。它不推薦避難地點，也不判斷路線是否安全。
+
+## 使用
+
+需要 Node.js 22 以上（開發時使用 24.13）。
+
+```sh
+npm install
+npm run dev        # 開發模式
+npm run build      # 型別檢查並建置到 dist/
+npm run preview    # 在本機開啟建置結果
+npm test           # 單元測試
+npm run test:e2e   # 建置後用本機安裝的 Google Chrome 跑端對端測試
+```
+
+`dist/` 是純靜態檔案，可放在任何靜態主機，但要透過 HTTP(S) 開啟；直接雙擊 `dist/index.html` 不能用。
+
+## 資料放在哪裡
+
+| 位置 | 何時發生 | 如何移除 |
+|---|---|---|
+| 頁面記憶體 | 預設，只有這裡 | 重新整理或關閉頁面 |
+| 瀏覽器 localStorage | 主動勾選「在此裝置保存草稿」後 | 取消勾選，或「清除全部資料」 |
+| 下載的 JSON、HTML、PDF 與紙本 | 主動匯出或列印後 | 自行刪除或銷毀，工具無法代勞 |
+
+- 以上都**沒有加密**。共用裝置不建議保存草稿。
+- 沒有後端、分析、廣告、外部字型。正式建置的 CSP 設定 `connect-src 'none'`，由瀏覽器阻擋程式發出的連線。開發模式沒有這層 CSP。
+- 照護需求預設不放進任何卡片，完整版與精簡版要分別勾選。JSON 備份則一定包含全部內容。
+- 另一個分頁更動或清除草稿時，原分頁會停止保存，避免把已清除的資料寫回去。
+
+## 離線使用
+
+- **下載的 HTML 卡片**：單一檔案，不含 JavaScript 與外部資源，沒有網路也能閱讀。
+- **網站本身**：沒有 Service Worker，不保證斷網時能重新開啟。請事先下載或印出卡片。
+
+## 程式結構
+
+| 檔案 | 內容 |
+|---|---|
+| `src/model.ts` | 資料結構、字數與筆數上限、完成情況 |
+| `src/backup.ts` | JSON 匯出、匯入驗證 |
+| `src/storage.ts` | 本機草稿的讀取、寫入、移除 |
+| `src/cardView.ts` | 決定卡片放哪些內容；預覽、列印、HTML 共用 |
+| `src/paginate.ts` | 隨身卡分頁 |
+| `src/exportHtml.tsx` | 離線 HTML |
+
+### 備份格式（schemaVersion 1）
+
+```jsonc
+{
+  "app": "family-emergency-card",
+  "schemaVersion": 1,
+  "exportedAt": "ISO 8601",
+  "data": {
+    "title": "", "confirmedOn": "YYYY-MM-DD 或空字串",
+    "members": [{ "id": "", "name": "" }],
+    "contacts": [{ "id": "", "name": "", "relation": "", "phone": "", "note": "", "inCompact": true }],
+    "outOfAreaContactId": "聯絡人 id 或 null",
+    "primaryPlace": { "name": "", "detail": "" },
+    "backupPlace": { "name": "", "detail": "" },
+    "lostContactPlan": "",
+    "care": [{ "id": "", "memberId": "成員 id、household 或空字串", "allergies": "", "medicines": "",
+               "careNotes": "", "assistive": "", "communication": "", "petNeeds": "" }],
+    "checklist": [{ "id": "", "text": "", "checked": false }],
+    "careInFull": false, "careInCompact": false
+  }
+}
+```
+
+草稿使用同一格式。改變結構時要提高 `SCHEMA_VERSION`，並在 `parseBackup` 加上舊版轉換；目前其他版本一律拒絕。
+
+## 已知限制與未驗證項目
+
+- 自動測試只在 Windows 的 Chrome 執行。Safari、Firefox、iOS、Android 實機都還沒測。
+- 列印只驗證了 Chrome 產生的 PDF，沒有用實體印表機列印與裁切。列印時縮放請選 100%，否則小卡尺寸會改變。
+- 沒有用螢幕閱讀器（NVDA、VoiceOver）實測，只檢查了標籤、焦點與鍵盤操作。
+- 「五分鐘內完成」還沒有真人測試。
+- 隨身卡以估算字寬分頁。特殊字型可能讓卡片略高於 65 mm，文字仍不會被裁掉。
+- 使用者安裝的瀏覽器擴充功能可能讀得到頁面內容，不在本工具能控制的範圍。
