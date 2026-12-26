@@ -3,7 +3,7 @@ import type { Variant } from './cardView'
 import { ConfirmDialog, type ConfirmRequest } from './components/ConfirmDialog'
 import { DataPanel, type SaveState } from './components/DataPanel'
 import { Editor } from './components/Editor'
-import { OutputControls, Preview } from './components/Preview'
+import { Preview } from './components/Preview'
 import { StepButtons, Timeline } from './components/Steps'
 import { createEmptyData, type CardData } from './model'
 import { LAST_STEP, stepProgress } from './steps'
@@ -205,7 +205,6 @@ export function App() {
   // 窄螢幕打開預覽時，後面的內容看不到，也不該被鍵盤或螢幕閱讀器選到
   const covered = narrow && previewOpen
   const closePreview = () => go({ step, view: 'edit' })
-  const output = <OutputControls data={data} variant={variant} setVariant={setVariant} announce={setMessage} />
 
   return (
     <div className="app" data-view={view}>
@@ -222,7 +221,7 @@ export function App() {
             </button>
           ))}
         </div>
-        <p className="lead">先和家人把電話、集合地點和照護需求寫下來，印成卡片帶在身上。先填前三項就夠用。</p>
+        <p className="lead">先和家人把電話、集合地點和照護需求寫下來，印成卡片帶在身上。先填前三項就夠用。填好後按「預覽、列印與下載」，選好版本再印出來或存檔。</p>
         <p className="save-line" data-testid="save-line">
           {statusText}
         </p>
@@ -236,7 +235,7 @@ export function App() {
         )}
       </header>
       <div className="top-bar no-print" inert={covered}>
-        {!narrow && output}
+        <p>填好後，到這裡看卡片、選版本，再列印或下載。</p>
         <button
           ref={previewToggle}
           type="button"
@@ -245,7 +244,7 @@ export function App() {
           aria-controls="preview"
           onClick={() => go({ step, view: previewOpen ? 'edit' : 'preview' })}
         >
-          {previewOpen ? '收起預覽' : narrow ? '預覽與輸出' : '打開預覽'}
+          {previewOpen ? '收起預覽' : '預覽、列印與下載'}
         </button>
       </div>
       <main>
@@ -285,14 +284,19 @@ export function App() {
         >
           <div className="drawer-head no-print">
             <h2 id="preview-title" tabIndex={-1}>
-              卡片預覽
+              預覽、列印與下載
             </h2>
             <button type="button" onClick={closePreview}>
               關閉
             </button>
-            {narrow && output}
           </div>
-          <Preview data={data} variant={variant} update={setData} />
+          <Preview
+            data={data}
+            variant={variant}
+            setVariant={setVariant}
+            update={setData}
+            announce={setMessage}
+          />
         </section>
       </main>
       <footer className="no-print" inert={covered}>

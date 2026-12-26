@@ -39,7 +39,7 @@ test.beforeEach(async ({ page }, info) => {
   ;(info as any).bad = bad
   await page.goto('/')
   // 標題有 [手機] 的測試自行決定何時打開預覽
-  if (!info.title.includes('[手機]')) await page.getByRole('button', { name: '打開預覽' }).click()
+  if (!info.title.includes('[手機]')) await page.getByRole('button', { name: '預覽、列印與下載', exact: true }).click()
 })
 test.afterEach(async ({ page }, info) => {
   expect((info as any).bad).toEqual([])
@@ -210,7 +210,7 @@ test('AC9 長內容：手機不橫捲、無裁切，列印版面完整 [手機]'
   await importData(page, serializeBackup(longData()))
   const noScroll = async () => expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
   await noScroll()
-  await page.getByRole('button', { name: '預覽與輸出' }).click()
+  await page.getByRole('button', { name: '預覽、列印與下載', exact: true }).click()
   for (const v of ['家庭完整版', '隨身精簡版']) {
     await page.getByRole('radio', { name: v }).check()
     await noScroll()
@@ -247,14 +247,16 @@ test('AC11 列印按鈕呼叫瀏覽器列印；手機可開關預覽 [手機]', 
   await page.setViewportSize({ width: 360, height: 700 })
   await page.evaluate(() => { (window as any).printed = 0; window.print = () => { (window as any).printed++ } })
   await expect(card(page)).toBeHidden()
-  await page.getByRole('button', { name: '預覽與輸出' }).click()
+  await expect(page.getByText(/填好後按「預覽、列印與下載」/)).toBeVisible()
+  await page.getByRole('button', { name: '預覽、列印與下載', exact: true }).click()
+  await expect(page.getByRole('radio', { name: '隨身精簡版' })).toHaveAccessibleDescription(/放皮夾/)
   await expect(card(page)).toBeVisible()
   await expect(page.locator('.edit-pane')).toHaveJSProperty('inert', true)
   await page.getByRole('button', { name: '列印／另存 PDF' }).click()
   expect(await page.evaluate(() => (window as any).printed)).toBe(1)
   await page.getByRole('button', { name: '關閉' }).click()
   await expect(card(page)).toBeHidden()
-  await expect(page.getByRole('button', { name: '預覽與輸出' })).toBeFocused()
+  await expect(page.getByRole('button', { name: '預覽、列印與下載', exact: true })).toBeFocused()
 })
 
 test('AC11 準備清單可勾選、新增、刪除，填入今天可用', async ({ page }) => {
@@ -406,10 +408,10 @@ test('步驟：下一步、上一步、進度軸、返回鍵都正確，內容�
   await expect(title('緊急聯絡人')).toBeFocused()
   await expect(title('緊急聯絡人')).toBeInViewport()
   await expect(page.getByText('第 2 步，共 6 步')).toBeVisible()
-  await expect(page.getByRole('button', { name: '看卡片與列印' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '去預覽、列印與下載' })).toHaveCount(0)
   await page.getByRole('button', { name: '下一步：集合與失聯計畫' }).click()
-  await page.getByRole('button', { name: '看卡片與列印' }).click()
-  await expect(title('卡片預覽')).toBeFocused()
+  await page.getByRole('button', { name: '去預覽、列印與下載' }).click()
+  await expect(title('預覽、列印與下載')).toBeFocused()
   await expect(card(page)).toContainText('虛構甲')
   // 手機「返回」依序回到上一個畫面，不會離開網站
   await page.goBack()
@@ -464,10 +466,12 @@ test('電腦版：預覽從右側開關，邊填邊更新，不遮住編輯區 [
   for (const width of [960, 1280]) {
     await page.setViewportSize({ width, height: 800 })
     await expect(card(page)).toBeHidden()
-    // 預覽關著時，輸出按鈕仍固定在頂端可用
+    // 主畫面不放版本與列印選項，但入口與說明固定在頂端，捲動後仍看得到
     await page.mouse.wheel(0, 2000)
-    await expect(page.getByRole('button', { name: '列印／另存 PDF' })).toBeInViewport()
-    await page.getByRole('button', { name: '打開預覽' }).click()
+    await expect(page.getByRole('button', { name: '列印／另存 PDF' })).toBeHidden()
+    await expect(page.getByRole('radio', { name: '家庭完整版' })).toBeHidden()
+    await expect(page.getByText('到這裡看卡片、選版本，再列印或下載')).toBeInViewport()
+    await page.getByRole('button', { name: '預覽、列印與下載', exact: true }).click()
     await expect.poll(async () => Math.round((await page.locator('.drawer').boundingBox())!.x + (await page.locator('.drawer').boundingBox())!.width)).toBe(width)
     const edit = (await page.locator('.edit-pane').boundingBox())!
     expect(edit.x + edit.width).toBeLessThanOrEqual((await page.locator('.drawer').boundingBox())!.x)
@@ -514,7 +518,7 @@ for (const [size, px] of [['標準', 18], ['大', 21], ['特大', 24]] as const)
         }
         return { issues, min }
       })
-    for (const tab of ['1', '2', '3', '4', '5', '6', '預覽與輸出']) {
+    for (const tab of ['1', '2', '3', '4', '5', '6', '預覽、列印與下載']) {
       if (tab.length === 1) {
         await go(page, Number(tab))
         await page.locator('.guidance summary').click()

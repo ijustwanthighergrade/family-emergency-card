@@ -80,7 +80,7 @@ export function StepButtons(props: { step: number; onGo: (step: number) => void;
       )}
       {step >= ENOUGH_STEP && (
         <button type="button" className={step === LAST_STEP ? 'primary' : undefined} onClick={onPreview}>
-          看卡片與列印
+          去預覽、列印與下載
         </button>
       )}
       {step > 0 && (
