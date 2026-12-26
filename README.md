@@ -20,6 +20,12 @@ npm run test:e2e   # 建置後用本機安裝的 Google Chrome 跑端對端測�
 
 `dist/` 是純靜態檔案，可放在任何靜態主機，但要透過 HTTP(S) 開啟；直接雙擊 `dist/index.html` 不能用。
 
+## 閱讀輔助
+
+- 畫面內文預設 18px，頁首可切換「標準／大／特大」（18／21／24px）。選擇不會被記住，重新整理後回到標準。
+- 字級只影響畫面，不影響列印尺寸。下載的 HTML 卡片固定為 18px，可用手機瀏覽器自行放大。
+- 段落可收合，標題列會顯示填寫狀態；照護需求、準備清單、保存與備份預設收合。
+
 ## 資料放在哪裡
 
 | 位置 | 何時發生 | 如何移除 |
@@ -37,6 +43,8 @@ npm run test:e2e   # 建置後用本機安裝的 Google Chrome 跑端對端測�
 
 - **下載的 HTML 卡片**：單一檔案，不含 JavaScript 與外部資源，沒有網路也能閱讀。
 - **網站本身**：沒有 Service Worker，不保證斷網時能重新開啟。請事先下載或印出卡片。
+
+訪談題目見 [`docs/USER_QUESTIONS.md`](docs/USER_QUESTIONS.md)，後續規劃見 [`docs/ROADMAP.md`](docs/ROADMAP.md)。
 
 ## 程式結構
 

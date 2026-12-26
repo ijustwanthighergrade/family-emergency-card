@@ -1,4 +1,32 @@
-import { useEffect, useId, useRef } from 'react'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+
+/**
+ * 可收合的段落。標題列直接顯示填寫狀態，收起來也知道裡面有什麼。
+ * reveal 變成 true 時會自動展開，避免錯誤訊息藏在收合的段落裡。
+ */
+export function Panel(props: {
+  title: string
+  status: string
+  startOpen?: boolean
+  reveal?: boolean
+  intro?: string
+  children: ReactNode
+}) {
+  const [open, setOpen] = useState(props.startOpen || props.reveal || false)
+  useEffect(() => {
+    if (props.reveal) setOpen(true)
+  }, [props.reveal])
+  return (
+    <details className="panel" open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
+      <summary>
+        <h2>{props.title}</h2>
+        <span className="panel-status">{props.status}</span>
+      </summary>
+      {props.intro && <p className="intro">{props.intro}</p>}
+      {props.children}
+    </details>
+  )
+}
 
 interface TextProps {
   label: string
@@ -30,7 +58,14 @@ export function TextField({ label, value, max, onChange, hint, multiline, type =
           {hint}
         </p>
       )}
-      {multiline ? <textarea rows={3} {...common} /> : <input type={type} {...common} />}
+      {multiline ? (
+        // 外框用同樣的文字撐高，欄位隨內容長高，不必在小框裡捲動
+        <div className="grow" data-value={value}>
+          <textarea rows={1} {...common} />
+        </div>
+      ) : (
+        <input type={type} {...common} />
+      )}
       {full && (
         <p className="field-warning" id={`${id}-max`} role="status">
           注意：已達 {max} 字上限，超出的文字不會被存入。

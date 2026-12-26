@@ -3,7 +3,7 @@ import { MAX_FILE_BYTES, parseBackup, serializeBackup } from '../backup'
 import { downloadText } from '../exportHtml'
 import { careHasContent, contactHasContent, localDate, type CardData } from '../model'
 import type { ConfirmRequest } from './ConfirmDialog'
-import { CheckField } from './Fields'
+import { CheckField, Panel } from './Fields'
 
 export type SaveState =
   | { kind: 'off'; message?: string; error?: string; canRemove?: boolean }
@@ -56,8 +56,11 @@ export function DataPanel(p: Props) {
   }
 
   return (
-    <section className="panel" aria-labelledby="data-title">
-      <h2 id="data-title">6. 保存、備份與清除</h2>
+    <Panel
+      title="6. 保存、備份與清除"
+      status={p.save.kind === 'saved' ? '已保存草稿' : p.save.kind === 'failed' ? '保存失敗' : '沒有保存草稿'}
+      reveal={p.save.kind === 'failed' || (p.save.kind === 'off' && Boolean(p.save.error || p.save.canRemove))}
+    >
       <CheckField
         label="在此裝置保存草稿"
         checked={p.save.kind !== 'off'}
@@ -136,6 +139,6 @@ export function DataPanel(p: Props) {
       >
         清除全部資料
       </button>
-    </section>
+    </Panel>
   )
 }

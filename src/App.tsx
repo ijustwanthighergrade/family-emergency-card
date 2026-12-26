@@ -7,6 +7,12 @@ import { Preview } from './components/Preview'
 import { createEmptyData, type CardData } from './model'
 import { DRAFT_KEY, loadDraft, removeDraft, saveDraft } from './storage'
 
+const TEXT_SIZES = [
+  { label: '標準', percent: 112.5 },
+  { label: '大', percent: 131.25 },
+  { label: '特大', percent: 150 },
+]
+
 const timeNow = () => new Date().toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit', hour12: false })
 
 function initialState(): { data: CardData; save: SaveState } {
@@ -36,6 +42,7 @@ export function App() {
   const [variant, setVariant] = useState<Variant>('full')
   const [request, setRequest] = useState<ConfirmRequest | null>(null)
   const [message, setMessage] = useState('')
+  const [textSize, setTextSize] = useState(0)
   const heading = useRef<HTMLHeadingElement>(null)
 
   const saving = save.kind !== 'off'
@@ -61,6 +68,11 @@ export function App() {
     window.addEventListener('beforeunload', warn)
     return () => window.removeEventListener('beforeunload', warn)
   }, [dirty])
+
+  // 只改根字級：畫面單位都是 rem，列印用 pt，所以紙本大小不受影響
+  useEffect(() => {
+    document.documentElement.style.fontSize = `${TEXT_SIZES[textSize].percent}%`
+  }, [textSize])
 
   // 另一個分頁改動或刪除草稿時，這個分頁停止保存，避免互相覆蓋或把已清除的資料寫回去
   useEffect(() => {
@@ -127,7 +139,15 @@ export function App() {
           安心同行<span className="bar">｜</span>
           <span className="sub">家庭應變卡</span>
         </h1>
-        <p>先和家人把電話、集合地點和照護需求寫下來，印成卡片帶在身上。先填前三項就夠用。</p>
+        <div className="text-size" role="group" aria-label="文字大小">
+          <span aria-hidden="true">文字大小</span>
+          {TEXT_SIZES.map((s, i) => (
+            <button key={s.label} type="button" aria-pressed={textSize === i} onClick={() => setTextSize(i)}>
+              {s.label}
+            </button>
+          ))}
+        </div>
+        <p className="lead">先和家人把電話、集合地點和照護需求寫下來，印成卡片帶在身上。先填前三項就夠用。</p>
         <p className="save-line" data-testid="save-line">
           {statusText}
         </p>

@@ -4,11 +4,14 @@
   --red: #a3201d;
   --line: #7b8a99;
   --soft: #f3f7f8;
-  color: #1c2733;
+  color: #14202b;
+  color-scheme: light;
   background: var(--soft);
   font-family: system-ui, -apple-system, 'Segoe UI', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif;
-  font-size: 100%;
-  line-height: 1.6;
+  font-size: 112.5%;
+  line-height: 1.65;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
   scroll-padding-top: 5rem;
 }
 *,
@@ -32,15 +35,15 @@ h3 {
   line-height: 1.35;
 }
 h1 {
-  font-size: 1.75rem;
-  margin: 1.25rem 0 0.25rem;
+  font-size: 1.6rem;
+  margin: 1rem 0 0.25rem;
 }
 h1 .sub {
   display: inline-block;
 }
 h2 {
-  font-size: 1.3rem;
-  margin: 0 0 0.5rem;
+  font-size: 1.25rem;
+  margin: 0;
 }
 h3 {
   font-size: 1.1rem;
@@ -63,12 +66,62 @@ footer {
   background: #fff;
   border: 1px solid #c9d3da;
   border-radius: 8px;
-  margin-bottom: 1rem;
+  margin-bottom: 0.75rem;
   padding: 1rem;
+}
+.panel > h2 {
+  margin-bottom: 0.5rem;
+}
+summary {
+  align-items: center;
+  cursor: pointer;
+  display: grid;
+  gap: 0 0.75rem;
+  grid-template-columns: minmax(0, 1fr) auto;
+  list-style: none;
+  margin: -1rem;
+  min-height: 44px;
+  padding: 0.875rem 1rem;
+}
+summary::-webkit-details-marker {
+  display: none;
+}
+summary::after {
+  border: solid var(--navy);
+  border-width: 0 3px 3px 0;
+  content: '';
+  grid-area: 1 / 2 / 3 / 3;
+  height: 0.7rem;
+  margin: 0 0.25rem 0.25rem;
+  transform: rotate(45deg);
+  width: 0.7rem;
+}
+details[open] > summary {
+  border-bottom: 1px solid #c9d3da;
+  margin-bottom: 0.875rem;
+}
+details[open] > summary::after {
+  margin: 0.375rem 0.25rem 0;
+  transform: rotate(225deg);
+}
+.panel-status {
+  color: var(--green);
+  font-weight: 600;
+}
+.text-size {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  margin: 0.5rem 0;
+}
+.text-size button {
+  min-width: 3rem;
+  padding: 0.25rem 0.5rem;
 }
 .intro,
 .hint {
-  color: #45535f;
+  color: #33414d;
   margin: 0 0 0.5rem;
 }
 ul.hint {
@@ -94,14 +147,34 @@ fieldset {
   padding: 0;
 }
 .row {
-  border-top: 1px solid #c9d3da;
-  margin-top: 1rem;
-  padding: 0.5rem 0 0.25rem;
+  background: var(--soft);
+  border-radius: 8px;
+  margin-top: 0.75rem;
+  padding: 0.75rem;
 }
 legend {
   color: var(--navy);
   font-weight: 700;
-  padding: 0 0.5rem 0 0;
+  padding: 0;
+}
+/* float 讓 legend 待在底色框內，而不是跨在框線上 */
+.row > legend {
+  float: left;
+  font-size: 1.1rem;
+  margin-bottom: 0.25rem;
+  width: 100%;
+}
+.row > legend + * {
+  clear: both;
+}
+.row-inline .row-body {
+  align-items: end;
+  display: grid;
+  gap: 0.5rem;
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.row-inline .field-block {
+  margin: 0;
 }
 .field-block {
   margin: 0.5rem 0 0.75rem;
@@ -133,10 +206,26 @@ textarea {
   padding: 0.5rem 0.625rem;
   width: 100%;
 }
-textarea {
-  field-sizing: content;
-  min-height: 5.5rem;
-  resize: vertical;
+.grow {
+  display: grid;
+}
+.grow::after {
+  border: 1px solid transparent;
+  content: attr(data-value) ' ';
+  padding: 0.5rem 0.625rem;
+  visibility: hidden;
+  white-space: pre-wrap;
+}
+.grow > textarea,
+.grow::after {
+  grid-area: 1 / 1 / 2 / 2;
+  min-height: 3.25rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.grow > textarea {
+  overflow: hidden;
+  resize: none;
 }
 .inline {
   display: flex;
@@ -165,8 +254,10 @@ input[type='radio'] {
 .check-block .hint {
   margin: 0 0 0.25rem 2.125rem;
 }
-.choices .check {
-  display: flex;
+.choices {
+  display: grid;
+  gap: 0 1rem;
+  grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
 }
 
 button {
@@ -264,18 +355,29 @@ dialog::backdrop {
 
 .tabs {
   background: var(--soft);
+  border-bottom: 1px solid #c9d3da;
   display: flex;
   gap: 0.5rem;
-  padding: 0.5rem 0;
+  margin: 0 -0.75rem 0.75rem;
+  padding: 0.5rem 0.75rem;
   position: sticky;
   top: 0;
   z-index: 1;
 }
 .tabs button {
   flex: 1;
+  padding: 0.5rem 0.25rem;
 }
 
 @media (width < 60rem) {
+  .app {
+    padding: 0 0.75rem 2rem;
+  }
+  /* 手機預覽時收起開場說明，讓卡片更快出現 */
+  .app[data-view='preview'] .lead,
+  .app[data-view='preview'] .save-line {
+    display: none;
+  }
   .app[data-view='edit'] .preview-pane,
   .app[data-view='preview'] .edit-pane {
     display: none;
@@ -332,5 +434,8 @@ dialog::backdrop {
 @media screen {
   .after-card {
     margin-top: 1rem;
+  }
+  .after-card > .hint + h2 {
+    margin-top: 1.25rem;
   }
 }

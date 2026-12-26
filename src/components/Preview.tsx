@@ -30,30 +30,13 @@ export function Preview({ data, variant, setVariant, update, announce }: Props) 
           <legend>選擇版本</legend>
           <label className="check">
             <input type="radio" name="variant" checked={!compact} onChange={() => setVariant('full')} />
-            <span>家庭完整版（A4）</span>
+            <span>家庭完整版</span>
           </label>
           <label className="check">
             <input type="radio" name="variant" checked={compact} onChange={() => setVariant('compact')} />
-            <span>隨身精簡版（裁切小卡）</span>
+            <span>隨身精簡版</span>
           </label>
         </fieldset>
-        {compact && (
-          <p className="hint">
-            包含勾選的聯絡人、集合地點與失聯約定，不含成員名單、聯絡人備註與準備清單。印在 A4 後沿虛線裁切，每張約 90 ×
-            65 公釐。
-          </p>
-        )}
-        {pocketCount > 1 && (
-          <p className="notice" data-testid="pocket-notice">
-            內容一張放不下，已分成 {pocketCount} 張小卡，文字不會被裁掉。想減少張數，可以縮短說明，或取消部分聯絡人的「放進隨身精簡卡」。
-          </p>
-        )}
-        <CheckField
-          label={compact ? '在精簡版放入照護需求' : '在完整版放入照護需求'}
-          checked={data[careKey]}
-          hint={hasCare && !data[careKey] ? '你填寫的照護需求目前不會出現在這個版本。' : undefined}
-          onChange={(v) => update((d) => ({ ...d, [careKey]: v }))}
-        />
         <div className="actions">
           <button type="button" className="primary" onClick={() => window.print()}>
             列印／另存 PDF
@@ -72,12 +55,29 @@ export function Preview({ data, variant, setVariant, update, announce }: Props) 
             下載離線 HTML 卡片
           </button>
         </div>
+        <CheckField
+          label={compact ? '在精簡版放入照護需求' : '在完整版放入照護需求'}
+          checked={data[careKey]}
+          hint={hasCare && !data[careKey] ? '你填寫的照護需求目前不會出現在這個版本。' : undefined}
+          onChange={(v) => update((d) => ({ ...d, [careKey]: v }))}
+        />
+        {pocketCount > 1 && (
+          <p className="notice" data-testid="pocket-notice">
+            內容已分成 {pocketCount} 張小卡，文字不會被裁掉。想減少張數，可以縮短說明或少放幾位聯絡人。
+          </p>
+        )}
         <p className="hint">輸出的卡片可能含個資，而且沒有加密，請自行妥善保管。</p>
       </div>
       <div className="print-area" data-testid="card">
         <CardDocument data={data} variant={variant} />
       </div>
       <div className="panel no-print after-card">
+        {compact && (
+          <p className="hint">
+            包含勾選的聯絡人、集合地點與失聯約定，不含成員名單、聯絡人備註與準備清單。印在 A4 後沿虛線裁切，每張約 90 ×
+            65 公釐。
+          </p>
+        )}
         <h2>填寫情況</h2>
         <ul className="status-list" data-testid="completion">
           {completionStatus(data).map((s) => (

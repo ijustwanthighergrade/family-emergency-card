@@ -5,9 +5,10 @@ import { CardDocument } from './components/CardDocument'
 import type { CardData } from './model'
 
 const PAGE_CSS = `
+html{font-size:112.5%;-webkit-text-size-adjust:100%;color-scheme:light}
 body{margin:0;padding:16px;background:#fff}
 .page{max-width:48em;margin:0 auto}
-.keep{font:16px/1.5 system-ui,sans-serif;margin:0 0 16px;padding:12px;border:1px solid #111}
+.keep{font:1rem/1.6 system-ui,sans-serif;margin:0 0 16px;padding:12px;border:1px solid #111}
 @media print{body{padding:0}.page{max-width:none}.keep{display:none}}
 `
 

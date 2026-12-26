@@ -11,6 +11,11 @@ const row = (p: Page, name: string) => p.getByRole('group', { name, exact: true 
 const stored = (p: Page) => p.evaluate(() => JSON.stringify({ ...localStorage }))
 const upload = (p: Page, body: string) =>
   p.getByLabel('匯入備份檔').setInputFiles({ name: 'b.json', mimeType: 'application/json', buffer: Buffer.from(body) })
+/** 展開所有收合的段落 */
+async function openAll(p: Page) {
+  const closed = p.locator('details:not([open]) > summary')
+  while (await closed.count()) await closed.first().click()
+}
 async function download(p: Page, button: string) {
   const [d] = await Promise.all([p.waitForEvent('download'), p.getByRole('button', { name: button }).click()])
   return { name: d.suggestedFilename(), text: await readFile(await d.path(), 'utf8') }
@@ -31,6 +36,7 @@ test.beforeEach(async ({ page }, info) => {
   page.on('pageerror', (e) => bad.push(`error: ${e.message}`))
   ;(info as any).bad = bad
   await page.goto('/')
+  if (!info.title.includes('[收合]')) await openAll(page)
 })
 test.afterEach(async ({ page }, info) => {
   expect((info as any).bad).toEqual([])
@@ -87,6 +93,7 @@ test('AC3 AC4 未啟用不寫入；啟用可還原；取消即移除並保留畫
   await page.reload()
   await expect(name).toHaveValue('虛構乙')
   await expect(page.getByLabel('在此裝置保存草稿')).toBeChecked()
+  await openAll(page)
   await page.getByLabel('在此裝置保存草稿').uncheck()
   expect(await stored(page)).toBe('{}')
   await expect(name).toHaveValue('虛構乙')
@@ -250,7 +257,7 @@ test('AC11 準備清單可勾選、新增、刪除，填入今天可用', async 
   await expect(card(page)).toContainText(/最後確認：\d{4}-\d{2}-\d{2}/)
 })
 
-test('AC12 只用鍵盤完成主要流程', async ({ page }) => {
+test('AC12 只用鍵盤完成主要流程 [收合]', async ({ page }) => {
   const tabTo = async (match: string) => {
     for (let i = 0; i < 90; i++) {
       await page.keyboard.press('Tab')
@@ -276,6 +283,8 @@ test('AC12 只用鍵盤完成主要流程', async ({ page }) => {
   await page.keyboard.press('Space')
   await tabTo('地點')
   await page.keyboard.type('虛構公園')
+  await tabTo('6. 保存')
+  await page.keyboard.press('Enter')
   await tabTo('在此裝置保存草稿')
   await page.keyboard.press('Space')
   await tabTo('清除全部資料')
@@ -325,6 +334,7 @@ test('另一個分頁清除後，這個分頁不會把資料寫回去', async ({
   await page.getByLabel('在此裝置保存草稿').check()
   const other = await context.newPage()
   await other.goto('/')
+  await openAll(other)
   await other.getByRole('button', { name: '清除全部資料' }).click()
   await other.getByRole('button', { name: '全部清除' }).click()
   await expect(page.getByLabel('在此裝置保存草稿')).not.toBeChecked()
@@ -344,13 +354,80 @@ test('互動目標至少 44px，表單欄位都有標籤', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 700 })
   await page.getByRole('button', { name: '新增照護需求' }).click()
   const issues = await page.evaluate(() =>
-    [...document.querySelectorAll<HTMLElement>('button, input, select, textarea')].filter((e) => e.offsetParent).flatMap((e) => {
+    [...document.querySelectorAll<HTMLElement>('summary, button, input, select, textarea')].filter((e) => e.offsetParent).flatMap((e) => {
       const i = e as HTMLInputElement
       const target = i.type === 'checkbox' || i.type === 'radio' ? i.labels![0] : e
       const out = target.getBoundingClientRect().height < 43.5 ? [`小：${e.outerHTML.slice(0, 80)}`] : []
-      if (e.tagName !== 'BUTTON' && !i.labels?.length) out.push(`無標籤：${e.outerHTML.slice(0, 80)}`)
+      if (!['BUTTON', 'SUMMARY'].includes(e.tagName) && !i.labels?.length) out.push(`無標籤：${e.outerHTML.slice(0, 80)}`)
       return out
     }),
   )
   expect(issues).toEqual([])
 })
+
+test('段落標題顯示填寫狀態，保存失敗時自動展開 [收合]', async ({ page }) => {
+  const summary = (t: string) => page.locator('summary', { hasText: t })
+  await expect(summary('2. 緊急聯絡人')).toContainText('尚未填寫')
+  await row(page, '聯絡人 1').getByLabel('電話').fill('0900-000-000')
+  await expect(summary('2. 緊急聯絡人')).toContainText('已填 1 位')
+  await expect(page.getByLabel('在此裝置保存草稿')).toBeHidden()
+  await summary('6. 保存').click()
+  await page.getByLabel('在此裝置保存草稿').check()
+  await summary('6. 保存').click()
+  await expect(page.getByLabel('在此裝置保存草稿')).toBeHidden()
+  await page.evaluate(() => { Storage.prototype.setItem = () => { throw new Error('q') } })
+  await page.getByLabel('卡片名稱').fill('虛構')
+  await expect(page.getByRole('alert')).toBeVisible()
+})
+
+for (const [size, px] of [['標準', 18], ['大', 21], ['特大', 24]] as const) {
+  test(`可讀性：320px 手機、${size}字`, async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 640 })
+    await importData(page, serializeBackup(longData()))
+    await page.getByRole('button', { name: size, exact: true }).click()
+    const check = () =>
+      page.evaluate(() => {
+        const lum = (c: number[]) => {
+          const [r, g, b] = c.map((v) => (v / 255 <= 0.03928 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4))
+          return 0.2126 * r + 0.7152 * g + 0.0722 * b
+        }
+        const rgb = (s: string) => s.match(/[\d.]+/g)!.map(Number)
+        const issues: string[] = []
+        let min = 999
+        if (document.documentElement.scrollWidth > innerWidth) issues.push(`橫向捲動 ${document.documentElement.scrollWidth}`)
+        for (const e of document.querySelectorAll<HTMLElement>('body *')) {
+          if (!e.offsetParent || e.closest('.sr-only')) continue
+          if (e.tagName === 'TEXTAREA' && e.scrollHeight > e.clientHeight + 1) issues.push(`欄位看不到全部內容 ${e.scrollHeight}>${e.clientHeight}`)
+          const own = [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent!.trim()) || /INPUT|TEXTAREA|SELECT/.test(e.tagName)
+          if (!own) continue
+          const st = getComputedStyle(e)
+          min = Math.min(min, parseFloat(st.fontSize))
+          let bg: HTMLElement | null = e
+          while (bg && rgb(getComputedStyle(bg).backgroundColor)[3] === 0) bg = bg.parentElement
+          const a = lum(rgb(st.color).slice(0, 3))
+          const b = lum(bg ? rgb(getComputedStyle(bg).backgroundColor).slice(0, 3) : [255, 255, 255])
+          const ratio = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)
+          if (ratio < 4.5) issues.push(`對比 ${ratio.toFixed(1)} ${e.textContent!.slice(0, 20)}`)
+          if (e.getBoundingClientRect().right > innerWidth + 1) issues.push(`超出畫面 ${e.textContent!.slice(0, 20)}`)
+        }
+        return { issues, min }
+      })
+    for (const tab of ['編輯', '預覽與列印']) {
+      await page.getByRole('button', { name: tab, exact: true }).click()
+      for (const v of tab === '編輯' ? [''] : ['家庭完整版', '隨身精簡版']) {
+        if (v) await page.getByRole('radio', { name: v }).check()
+        const r = await check()
+        expect(r.issues).toEqual([])
+        expect(r.min).toBeGreaterThanOrEqual(px * 0.94)
+      }
+    }
+    // 固定在頂端的切換列只能有一行，不然會遮住太多內容
+    expect((await page.locator('.tabs').boundingBox())!.height).toBeLessThan(px * 4.5)
+    // 放大畫面字級不能改變紙本尺寸
+    await page.setViewportSize({ width: 794, height: 1123 })
+    await page.emulateMedia({ media: 'print' })
+    const pocket = await page.locator('.pocket').first().evaluate((e) => ({ h: e.getBoundingClientRect().height, f: parseFloat(getComputedStyle(e).fontSize) }))
+    expect(Math.abs(pocket.h - (65 * 96) / 25.4)).toBeLessThan(1)
+    expect(pocket.f).toBeCloseTo((9.5 * 96) / 72, 1)
+  })
+}

@@ -2,8 +2,8 @@
 .card-doc {
   color: #111;
   font-family: system-ui, -apple-system, 'Segoe UI', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif;
-  font-size: 16px;
-  line-height: 1.5;
+  font-size: 1rem;
+  line-height: 1.6;
   overflow-wrap: anywhere;
 }
 .card-doc * {
@@ -21,11 +21,17 @@
 }
 .card-doc .phone {
   display: inline-block;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
   max-width: 100%;
   white-space: pre-wrap;
 }
+.full .phone {
+  font-size: 1.15em;
+  line-height: 1.4;
+}
 .card-doc .missing {
-  color: #555;
+  color: #444;
 }
 .card-doc h1,
 .card-doc h2,
@@ -47,15 +53,15 @@
 }
 .full .section-title {
   border-bottom: 2px solid #111;
-  font-size: 1.15em;
-  margin: 1.1em 0 0.5em;
+  font-size: 1.2em;
+  margin: 1.2em 0 0.5em;
 }
 .full .entry {
   break-inside: avoid;
-  margin-bottom: 0.5em;
+  margin-bottom: 0.75em;
 }
 .full .note {
-  font-size: 0.9em;
+  font-size: 0.95em;
   margin-top: 0.4em;
 }
 .full .foot {
@@ -68,7 +74,7 @@
   widows: 2;
 }
 
-/* 隨身卡：90 × 65 mm。列印字級 9.5pt（1em ≈ 3.351mm），畫面用 16px 等比例放大。 */
+/* 隨身卡：90 × 65 mm。列印字級 9.5pt（1em ≈ 3.351mm），畫面依使用者選的字級放大。 */
 .compact {
   display: grid;
   gap: 1em;
@@ -100,6 +106,12 @@
   margin-bottom: 0.3em;
 }
 
+@media (width < 40rem) {
+  .full {
+    padding: 1em 0.9em;
+  }
+}
+
 @media print {
   @page {
     size: A4 portrait;
@@ -108,6 +120,7 @@
   .full {
     border: 0;
     font-size: 12pt;
+    line-height: 1.5;
     padding: 0;
   }
   .compact {

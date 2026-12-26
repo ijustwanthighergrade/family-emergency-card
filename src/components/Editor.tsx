@@ -20,7 +20,10 @@ import {
   type Place,
 } from '../model'
 import type { ConfirmRequest } from './ConfirmDialog'
-import { CheckField, TextField, useListFocus } from './Fields'
+import { CheckField, Panel, TextField, useListFocus } from './Fields'
+
+const filled = (s: string) => s.trim() !== ''
+const countStatus = (n: number, unit: string) => (n ? `已填 ${n} ${unit}` : '尚未填寫')
 
 interface Props {
   data: CardData
@@ -29,25 +32,16 @@ interface Props {
   announce: (msg: string) => void
 }
 
-function Panel({ title, intro, children }: { title: string; intro?: string; children: ReactNode }) {
-  const id = useId()
+function Row(props: { id: string; legend: string; inline?: boolean; onRemove: () => void; children: ReactNode }) {
   return (
-    <section className="panel" aria-labelledby={id}>
-      <h2 id={id}>{title}</h2>
-      {intro && <p className="intro">{intro}</p>}
-      {children}
-    </section>
-  )
-}
-
-function Row(props: { id: string; legend: string; onRemove: () => void; children: ReactNode }) {
-  return (
-    <fieldset className="row" data-row={props.id} tabIndex={-1}>
+    <fieldset className={props.inline ? 'row row-inline' : 'row'} data-row={props.id} tabIndex={-1}>
       <legend>{props.legend}</legend>
-      {props.children}
-      <button type="button" className="remove" onClick={props.onRemove}>
-        刪除{props.legend}
-      </button>
+      <div className="row-body">
+        {props.children}
+        <button type="button" className="remove" aria-label={`刪除${props.legend}`} onClick={props.onRemove}>
+          刪除{!props.inline && props.legend}
+        </button>
+      </div>
     </fieldset>
   )
 }
@@ -88,7 +82,12 @@ function Basics({ data, update, confirm, announce }: Props) {
     } else run()
   }
   return (
-    <Panel title="1. 家庭基本資訊" intro="可以只填暱稱。不需要身分證字號、生日或完整住址。">
+    <Panel
+      title="1. 家庭基本資訊"
+      status={countStatus(data.members.filter((m) => filled(m.name)).length, '位成員')}
+      startOpen
+      intro="可以只填暱稱。不需要身分證字號、生日或完整住址。"
+    >
       <TextField
         label="卡片名稱"
         value={data.title}
@@ -115,7 +114,7 @@ function Basics({ data, update, confirm, announce }: Props) {
       </div>
       <div ref={focus.ref}>
         {data.members.map((m, i) => (
-          <Row key={m.id} id={m.id} legend={`成員 ${i + 1}`} onRemove={() => remove(m.id, `成員 ${i + 1}`)}>
+          <Row key={m.id} id={m.id} inline legend={`成員 ${i + 1}`} onRemove={() => remove(m.id, `成員 ${i + 1}`)}>
             <TextField
               label="姓名或暱稱"
               value={m.name}
@@ -159,7 +158,15 @@ function Contacts({ data, update, confirm, announce }: Props) {
     } else run()
   }
   return (
-    <Panel title="2. 緊急聯絡人" intro="手機沒電時就查不到通訊錄，請把重要的電話寫下來。">
+    <Panel
+      title="2. 緊急聯絡人"
+      status={countStatus(data.contacts.filter(contactHasContent).length, '位')}
+      startOpen
+      intro="手機沒電時就查不到通訊錄，請把重要的電話寫下來。"
+    >
+      <p className="notice">
+        <strong>外地聯絡人</strong>：住在其他縣市或國外、可以幫家人互相轉達消息的人。請從下面選一位標示。
+      </p>
       <div ref={focus.ref}>
         {data.contacts.map((c, i) => {
           const legend = `聯絡人 ${i + 1}`
@@ -190,7 +197,11 @@ function Contacts({ data, update, confirm, announce }: Props) {
               <CheckField
                 label="設為外地聯絡人"
                 checked={data.outOfAreaContactId === c.id}
-                hint="住在其他縣市或國外、可以幫家人互相轉達消息的人。只能設一位，改選會取代原本的人。"
+                hint={
+                  data.outOfAreaContactId && data.outOfAreaContactId !== c.id
+                    ? '只能設一位，改選會取代原本的人。'
+                    : undefined
+                }
                 onChange={(on) => update((d) => ({ ...d, outOfAreaContactId: on ? c.id : null }))}
               />
               <CheckField
@@ -241,7 +252,11 @@ function PlaceFields(props: { legend: string; hint: string; place: Place; onChan
 
 function Meeting({ data, update }: Props) {
   return (
-    <Panel title="3. 集合與失聯計畫">
+    <Panel
+      title="3. 集合與失聯計畫"
+      status={filled(data.primaryPlace.name) ? '已填集合地點' : '尚未填寫'}
+      startOpen
+    >
       <p className="notice">
         集合地點與路線請先和家人一起確認、實際走過。真正需要移動時，仍以現場安全狀況與官方指示為準。這個工具不會推薦避難地點，也不會判斷路線是否安全。
       </p>
@@ -285,7 +300,8 @@ function Care({ data, update, confirm, announce }: Props) {
   }
   return (
     <Panel
-      title="4. 個別照護需求（選填）"
+      title="4. 個別照護需求"
+      status={`選填・${countStatus(data.care.filter(careHasContent).length, '筆')}`}
       intro="請依醫師、藥師或照護者給你的資訊填寫。這個工具不提供診斷、劑量或醫療建議。"
     >
       <div ref={focus.ref}>
@@ -362,7 +378,11 @@ function Care({ data, update, confirm, announce }: Props) {
 function Checklist({ data, update, announce }: Props) {
   const focus = useListFocus()
   return (
-    <Panel title="5. 準備清單" intro="用來提醒準備進度，不代表勾滿就能確保安全。需要的數量請依家庭狀況與官方指引決定。">
+    <Panel
+      title="5. 準備清單"
+      status={`已準備 ${data.checklist.filter((i) => i.checked).length}／${data.checklist.length} 項`}
+      intro="用來提醒準備進度，不代表勾滿就能確保安全。需要的數量請依家庭狀況與官方指引決定。"
+    >
       <div ref={focus.ref}>
         <ul className="checklist">
           {data.checklist.map((item, i) => {
