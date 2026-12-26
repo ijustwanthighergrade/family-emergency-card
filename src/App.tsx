@@ -3,7 +3,7 @@ import type { Variant } from './cardView'
 import { ConfirmDialog, type ConfirmRequest } from './components/ConfirmDialog'
 import { DataPanel, type SaveState } from './components/DataPanel'
 import { Editor } from './components/Editor'
-import { Preview } from './components/Preview'
+import { OutputControls, Preview } from './components/Preview'
 import { StepButtons, Timeline } from './components/Steps'
 import { createEmptyData, type CardData } from './model'
 import { LAST_STEP, stepProgress } from './steps'
@@ -235,7 +235,11 @@ export function App() {
         )}
       </header>
       <div className="top-bar no-print" inert={covered}>
-        <p>填好後，到這裡看卡片、選版本，再列印或下載。</p>
+        <p>
+          {previewOpen
+            ? '卡片顯示在右側。想專心填寫時，按右邊的「收起預覽」。'
+            : '填好後，按右邊的「預覽、列印與下載」按鈕，就能看卡片、選版本、列印或下載。'}
+        </p>
         <button
           ref={previewToggle}
           type="button"
@@ -289,14 +293,9 @@ export function App() {
             <button type="button" onClick={closePreview}>
               關閉
             </button>
+            <OutputControls data={data} variant={variant} setVariant={setVariant} announce={setMessage} />
           </div>
-          <Preview
-            data={data}
-            variant={variant}
-            setVariant={setVariant}
-            update={setData}
-            announce={setMessage}
-          />
+          <Preview data={data} variant={variant} update={setData} />
         </section>
       </main>
       <footer className="no-print" inert={covered}>

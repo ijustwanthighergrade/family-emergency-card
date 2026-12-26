@@ -412,9 +412,6 @@ input[type='radio'] {
 .check-block .hint {
   margin: 0 0 0.25rem 2.125rem;
 }
-.versions .hint {
-  margin: 0 0 0.5rem 2.125rem;
-}
 button {
   background: #fff;
   border: 1px solid var(--navy);
@@ -517,17 +514,57 @@ dialog::backdrop {
   top: 0;
   z-index: 2;
 }
+/* 字放大、螢幕又窄時，控制列會折成多行；不固定，才不會遮住卡片 */
+@container drawer (width < 16rem) {
+  .drawer .drawer-head {
+    position: static;
+  }
+}
 .top-bar p {
   margin: 0;
 }
-.output-actions {
-  display: grid;
-  gap: 0.5rem 1rem;
-  grid-template-columns: repeat(auto-fit, minmax(min(13rem, 100%), 1fr));
-  margin-top: 0.5rem;
+.top-bar p {
+  flex: 1 1 0;
 }
-.output-actions button {
-  width: 100%;
+.output {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.5rem;
+  grid-column: 1 / -1;
+}
+.output fieldset {
+  display: flex;
+  gap: 0.75rem;
+  margin-right: auto;
+}
+.output .check {
+  gap: 0.375rem;
+}
+.output button {
+  padding: 0.5rem 0.625rem;
+}
+.explain {
+  background: #fff;
+  border: 1px solid #c9d3da;
+  border-radius: 8px;
+  padding: 0 0.75rem;
+}
+.explain summary {
+  align-content: center;
+  color: var(--navy);
+  cursor: pointer;
+  font-weight: 600;
+  min-height: 44px;
+}
+.explain dl {
+  margin: 0 0 0.75rem;
+}
+.explain dt {
+  font-weight: 700;
+}
+.explain dd {
+  margin: 0 0 0.5rem;
 }
 
 /* 從右側滑出的預覽面板 */
@@ -535,6 +572,7 @@ dialog::backdrop {
   background: var(--soft);
   border-left: 2px solid var(--navy);
   bottom: 0;
+  container: drawer / inline-size;
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: 0 1rem 2rem;
@@ -619,6 +657,7 @@ dialog::backdrop {
   .app .drawer,
   .app[data-view='preview'] .drawer {
     border: 0;
+    container: none;
     display: block;
     margin: 0;
     overflow: visible;

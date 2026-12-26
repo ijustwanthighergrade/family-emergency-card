@@ -155,7 +155,7 @@ test('AC7 AC10 特殊字元只當文字；離線 HTML 斷網可讀', async ({ pa
   await page.getByLabel('聯絡不到彼此時').fill(EVIL)
   await expect(card(page)).toContainText(EVIL)
   await expect(card(page).locator('script, img')).toHaveCount(0)
-  for (const v of ['家庭完整版', '隨身精簡版']) {
+  for (const v of ['完整版', '精簡版']) {
     await page.getByRole('radio', { name: v }).check()
     const f = await download(page, '下載離線 HTML')
     const ctx = await browser.newContext({ offline: true, viewport: { width: 320, height: 640 } })
@@ -175,7 +175,7 @@ test('AC7 AC10 特殊字元只當文字；離線 HTML 斷網可讀', async ({ pa
 
 test('AC8 照護資訊只在選擇納入時出現', async ({ page }) => {
   await importData(page, serializeBackup(fictional()))
-  for (const [v, other] of [['家庭完整版', '隨身精簡版'], ['隨身精簡版', '家庭完整版']]) {
+  for (const [v, other] of [['完整版', '精簡版'], ['精簡版', '完整版']]) {
     await page.getByRole('radio', { name: v }).check()
     await expect(card(page)).not.toContainText('虛構過敏原')
     expect((await download(page, '下載離線 HTML')).text).not.toContain('虛構過敏原')
@@ -211,7 +211,7 @@ test('AC9 長內容：手機不橫捲、無裁切，列印版面完整 [手機]'
   const noScroll = async () => expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
   await noScroll()
   await page.getByRole('button', { name: '預覽、列印與下載', exact: true }).click()
-  for (const v of ['家庭完整版', '隨身精簡版']) {
+  for (const v of ['完整版', '精簡版']) {
     await page.getByRole('radio', { name: v }).check()
     await noScroll()
     for (const t of ['虛構聯絡11', '計畫結尾', '照護結尾']) await expect(card(page)).toContainText(t)
@@ -231,7 +231,7 @@ test('AC9 長內容：手機不橫捲、無裁切，列印版面完整 [手機]'
 
 test('隨身卡列印尺寸固定為 90 × 65 mm', async ({ page }) => {
   await importData(page, serializeBackup(longData()))
-  await page.getByRole('radio', { name: '隨身精簡版' }).check()
+  await page.getByRole('radio', { name: '精簡版' }).check()
   await page.setViewportSize({ width: 794, height: 1123 })
   await page.emulateMedia({ media: 'print' })
   const boxes = await page.locator('.pocket').evaluateAll((els) => els.map((e) => ({ w: e.getBoundingClientRect().width, h: e.getBoundingClientRect().height })))
@@ -249,7 +249,10 @@ test('AC11 列印按鈕呼叫瀏覽器列印；手機可開關預覽 [手機]', 
   await expect(card(page)).toBeHidden()
   await expect(page.getByText(/填好後按「預覽、列印與下載」/)).toBeVisible()
   await page.getByRole('button', { name: '預覽、列印與下載', exact: true }).click()
-  await expect(page.getByRole('radio', { name: '隨身精簡版' })).toHaveAccessibleDescription(/放皮夾/)
+  // 差異說明預設收起，點開才顯示
+  await expect(page.getByText(/適合放皮夾/)).toBeHidden()
+  await page.getByText('不知道選哪個？').click()
+  await expect(page.getByText(/適合放皮夾/)).toBeVisible()
   await expect(card(page)).toBeVisible()
   await expect(page.locator('.edit-pane')).toHaveJSProperty('inert', true)
   await page.getByRole('button', { name: '列印／另存 PDF' }).click()
@@ -316,7 +319,7 @@ test('AC12 只用鍵盤完成主要流程', async ({ page }) => {
   await expect(page.getByRole('dialog').getByRole('button', { name: '取消' })).toBeFocused()
   await page.keyboard.press('Escape')
   await expect(page.getByRole('button', { name: '清除全部資料' })).toBeFocused()
-  await tabTo('家庭完整版')
+  await tabTo('完整版')
   await page.keyboard.press('ArrowDown')
   await expect(page.locator('.pocket')).toHaveCount(1)
   await expect(card(page)).toContainText('虛構乙【外地聯絡人】')
@@ -469,10 +472,16 @@ test('電腦版：預覽從右側開關，邊填邊更新，不遮住編輯區 [
     // 主畫面不放版本與列印選項，但入口與說明固定在頂端，捲動後仍看得到
     await page.mouse.wheel(0, 2000)
     await expect(page.getByRole('button', { name: '列印／另存 PDF' })).toBeHidden()
-    await expect(page.getByRole('radio', { name: '家庭完整版' })).toBeHidden()
-    await expect(page.getByText('到這裡看卡片、選版本，再列印或下載')).toBeInViewport()
+    await expect(page.getByRole('radio', { name: '完整版' })).toBeHidden()
+    await expect(page.getByText(/按右邊的「預覽、列印與下載」按鈕/)).toBeInViewport()
     await page.getByRole('button', { name: '預覽、列印與下載', exact: true }).click()
     await expect.poll(async () => Math.round((await page.locator('.drawer').boundingBox())!.x + (await page.locator('.drawer').boundingBox())!.width)).toBe(width)
+    await expect(page.getByText(/按右邊的「收起預覽」/)).toBeVisible()
+    if (width === 1280) {
+      // 選版本與列印、下載在同一行
+      const tops = await page.locator('.output > *').evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return Math.round(r.top + r.height / 2) }))
+      expect(Math.max(...tops) - Math.min(...tops)).toBeLessThan(4)
+    }
     const edit = (await page.locator('.edit-pane').boundingBox())!
     expect(edit.x + edit.width).toBeLessThanOrEqual((await page.locator('.drawer').boundingBox())!.x)
     await page.getByLabel('卡片名稱').fill(`虛構${width}`)
@@ -528,7 +537,7 @@ for (const [size, px] of [['標準', 18], ['大', 21], ['特大', 24]] as const)
         // 等滑入動畫結束再量測
         await expect.poll(async () => (await page.locator('.drawer').boundingBox())!.x).toBe(0)
       }
-      for (const v of tab.length === 1 ? [''] : ['家庭完整版', '隨身精簡版']) {
+      for (const v of tab.length === 1 ? [''] : ['完整版', '精簡版']) {
         if (v) await page.getByRole('radio', { name: v }).check()
         const r = await check()
         expect(r.issues).toEqual([])
@@ -536,6 +545,9 @@ for (const [size, px] of [['標準', 18], ['大', 21], ['特大', 24]] as const)
       }
       if (tab.length === 1) await page.keyboard.press('Escape')
     }
+    // 預覽面板的固定列不能遮住太多卡片；太高時必須跟著捲動
+    const head = await page.locator('.drawer-head').evaluate((e) => ({ h: e.getBoundingClientRect().height, sticky: getComputedStyle(e).position === 'sticky' }))
+    expect(!head.sticky || head.h < 640 * 0.4).toBe(true)
     // 固定在頂端的列只能有一行，不然會遮住太多內容
     expect((await page.locator('.top-bar').boundingBox())!.height).toBeLessThan(px * 4.5)
     // 放大畫面字級不能改變紙本尺寸
