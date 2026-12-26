@@ -5,6 +5,7 @@ import { DataPanel, type SaveState } from './components/DataPanel'
 import { Editor } from './components/Editor'
 import { OutputControls, Preview } from './components/Preview'
 import { StepButtons, Timeline } from './components/Steps'
+import { FEEDBACK_URL } from './feedback'
 import { createEmptyData, type CardData } from './model'
 import { LAST_STEP, stepProgress } from './steps'
 import { DRAFT_KEY, loadDraft, removeDraft, saveDraft } from './storage'
@@ -302,6 +303,15 @@ export function App() {
         <p>
           這是家庭計畫整理工具，不是官方警報、救援派遣或醫療服務。遇到緊急狀況，請依現場安全狀況與官方指示行動。
         </p>
+        {FEEDBACK_URL && (
+          <p>
+            覺得還缺少什麼？
+            <a href={FEEDBACK_URL} target="_blank" rel="noopener noreferrer">
+              填寫意見表單（Google 表單，另開新分頁）
+            </a>
+            。你在這裡填的內容不會帶過去，也請不要在表單裡寫個人資料。
+          </p>
+        )}
       </footer>
       <p className="sr-only" role="status" data-testid="live">
         {message}

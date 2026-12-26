@@ -56,6 +56,11 @@ npm run test:e2e   # 建置後用本機安裝的 Google Chrome 跑端對端測�
 
 訪談題目見 [`docs/USER_QUESTIONS.md`](docs/USER_QUESTIONS.md)，後續規劃見 [`docs/ROADMAP.md`](docs/ROADMAP.md)。
 
+## 意見回饋與發布
+
+- 意見表單用 `tools/create-feedback-form.gs` 建立，填答連結寫在 `src/feedback.ts`；留空就不顯示。表單內容由 Google 處理，與卡片資料無關。
+- 推送到 `main` 後，`.github/workflows/pages.yml` 會先測試、建置，再發布到 GitHub Pages。
+
 ## 程式結構
 
 | 檔案 | 內容 |
