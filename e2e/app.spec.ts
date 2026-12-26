@@ -409,10 +409,17 @@ test('頁首有意見表單連結，不帶出來源與填寫內容', async ({ pa
   await expect(link).toHaveAttribute('rel', 'noopener noreferrer')
   // 手機與電腦一打開就看得到，不必捲動
   for (const width of [320, 1280]) {
-    await page.setViewportSize({ width, height: 640 })
-    await page.reload()
-    await expect(link).toBeInViewport({ ratio: 1 })
-    expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(43.5)
+    // 用全新分頁量；重新整理會還原先前的捲動位置
+    const fresh = await page.context().newPage()
+    await fresh.setViewportSize({ width, height: 640 })
+    await fresh.goto('/')
+    const button = fresh.getByRole('link', { name: /填寫意見表單/ })
+    await expect(button).toBeInViewport({ ratio: 1 })
+    const box = (await button.boundingBox())!
+    expect(box.height).toBeGreaterThanOrEqual(43.5)
+    // 上方要留白，不貼著畫面頂端
+    expect(box.y).toBeGreaterThanOrEqual(16)
+    await fresh.close()
   }
 })
 
