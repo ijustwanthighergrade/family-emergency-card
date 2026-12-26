@@ -210,10 +210,18 @@ export function App() {
   return (
     <div className="app" data-view={view}>
       <header className="no-print" inert={covered}>
-        <h1>
-          安心同行<span className="bar">｜</span>
-          <span className="sub">家庭應變卡</span>
-        </h1>
+        <div className="title-row">
+          <h1>
+            安心同行<span className="bar">｜</span>
+            <span className="sub">家庭應變卡</span>
+          </h1>
+          {FEEDBACK_URL && (
+            <a className="feedback" href={FEEDBACK_URL} target="_blank" rel="noopener noreferrer">
+              缺少什麼？填寫意見表單
+              <span className="sr-only">（Google 表單，另開新分頁）</span>
+            </a>
+          )}
+        </div>
         <div className="text-size" role="group" aria-label="文字大小">
           <span aria-hidden="true">文字大小</span>
           {TEXT_SIZES.map((s, i) => (
@@ -303,15 +311,6 @@ export function App() {
         <p>
           這是家庭計畫整理工具，不是官方警報、救援派遣或醫療服務。遇到緊急狀況，請依現場安全狀況與官方指示行動。
         </p>
-        {FEEDBACK_URL && (
-          <p>
-            覺得還缺少什麼？
-            <a href={FEEDBACK_URL} target="_blank" rel="noopener noreferrer">
-              填寫意見表單（Google 表單，另開新分頁）
-            </a>
-            。你在這裡填的內容不會帶過去，也請不要在表單裡寫個人資料。
-          </p>
-        )}
       </footer>
       <p className="sr-only" role="status" data-testid="live">
         {message}
