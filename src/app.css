@@ -275,6 +275,7 @@ a {
   padding: 1.25rem 0 0.5rem;
 }
 .title-row h1 {
+  margin-right: auto;
   margin-top: 0.25rem;
 }
 .feedback {
@@ -282,19 +283,31 @@ a {
   background: var(--green);
   border-radius: 6px;
   color: #fff;
+  flex: 1 1 auto;
   font-weight: 700;
   min-height: 44px;
+  max-width: 100%;
   padding: 0.5rem 1rem;
+  text-align: center;
   text-decoration: none;
 }
-/* 語言與文字大小放在標題旁；放不下就移到標題下一行，按鈕不縮小 */
+/* 標題列右側：語言、文字大小，最右邊是意見表單。放不下就整組移到下一行，按鈕不縮小 */
+.title-tools {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  margin: 0.25rem 0 0.25rem auto;
+  max-width: 100%;
+  min-width: 0;
+}
 .prefs {
   align-items: center;
   display: flex;
-  flex: 0 1 19rem;
   flex-wrap: wrap;
   gap: 0.25rem 0.75rem;
-  margin: 0.25rem auto 0.25rem 0;
+  max-width: 100%;
+  width: 19.5rem;
 }
 .language {
   align-items: center;
