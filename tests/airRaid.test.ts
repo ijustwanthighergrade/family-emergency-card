@@ -137,6 +137,35 @@ describe('座標是否在所屬範圍', () => {
     ['座標和清單、地址都不符', ['24.001', '121.5'], '甲區', '西里', '基隆市虛構路1號', ISSUE.town],
   ])('%s', (_n, cells, town, village, address, issue) =>
     expect(checkPoint(cells, villages, { county: '臺北市', town, village, address }).issue).toBe(issue))
+
+  // 座標在西里，村里欄寫東里
+  it.each<[string, string, number | null]>([
+    ['地址寫的里符合', '臺北市甲區西里虛構路1號', ok],
+    ['有郵遞區號、鄰，縣市用台', '100台北市甲區西里3鄰虛構路1號', ok],
+    ['地址沒寫里', '臺北市甲區虛構路1號', ISSUE.village],
+    ['地址寫的里和村里欄相同', '臺北市甲區東里虛構路1號', ISSUE.village],
+    ['地址寫的里不存在', '臺北市甲區虛構里1號', ISSUE.village],
+    ['地址寫的是別區的里', '臺北市甲區南里1號', ISSUE.village],
+    ['路名和里同名', '臺北市甲區西里路1號', ISSUE.village],
+    ['路名和里同名，有段數', '臺北市甲區西里一街1號', ISSUE.village],
+    ['大道和里同名', '臺北市甲區西里大道1號', ISSUE.village],
+    ['里名出現在路名之後', '臺北市甲區虛構路西里1號', ISSUE.village],
+  ])('村里欄和地址的里不同：%s', (_n, address, issue) =>
+    expect(checkPoint(['24.001', '121.001'], villages, { county: '臺北市', town: '甲區', village: '東里', address }).issue).toBe(issue))
+  it('兩個里都不符仍要標示，距離以村里欄計算', () => {
+    const three = { 臺北市: { 甲區: { ...county.甲區, 北里: box(1210500) } } }
+    const r = checkPoint(['24.001', '121.001'], three, { county: '臺北市', town: '甲區', village: '東里', address: '臺北市甲區北里1號' })
+    expect(r.issue).toBe(ISSUE.village)
+    expect(r.km).toBeGreaterThan(9)
+  })
+  it.each<[string, string[], string, string, string, string]>([
+    ['151751 AL0017', ['22.881061993763073', '120.33471029619447'], '高雄市', '阿蓮區', '中路里', '高雄市阿蓮區阿蓮里中正路334號'],
+    ['169476 第 7674 筆', ['24.245036', '120.685991'], '臺中市', '神岡區', '新庄里', '臺中市神岡區社南里社南街136號'],
+  ])('官方資料實例 %s：座標符合地址寫的里', async (_n, cells, c, town, village, address) => {
+    const real = await readVillages()
+    expect(checkPoint(cells, real, { county: c, town, village, address }).issue).toBeNull()
+    expect(checkPoint(cells, real, { county: c, town, village, address: '' }).issue).toBe(ISSUE.village)
+  })
 })
 
 /** 最小的 ZIP，只放一個檔案 */

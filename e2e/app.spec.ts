@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises'
 import { expect, test, type Page } from '@playwright/test'
 import { serializeBackup } from '../src/backup'
 import { LANGS } from '../src/i18n'
+import { createEmptyData } from '../src/model'
 import { fictional, withShelters } from '../tests/fixtures'
 
 const KEY = 'family-emergency-card:draft'
@@ -330,6 +331,56 @@ test('準備清單：分類收合、選擇需要的品項、自訂品項換類�
   await expect(card(page)).toContainText('☑ 已準備　虛構奶嘴')
   await expect(card(page)).not.toContainText('能量點心')
   await expect(card(page)).not.toContainText('寵物：')
+})
+
+test('準備清單：同一次選擇中取消再勾回，恢復已準備；選好後或清除資料後不帶回 [手機]', async ({ page }) => {
+  await go(page, 5)
+  const food = group(page, 'food')
+  const snack = () => food.getByLabel('放進清單：能量點心')
+  const ready = () => food.getByLabel('已準備：能量點心')
+  const choose = () => food.getByRole('button', { name: '選擇需要的品項' }).click()
+  const done = () => food.getByRole('button', { name: '選好了' }).click()
+  await ready().check()
+  await choose()
+  await snack().uncheck()
+  await snack().check()
+  await done()
+  await expect(ready()).toBeChecked()
+  // 未準備的勾回來仍是未準備
+  await ready().uncheck()
+  await choose()
+  await snack().uncheck()
+  await snack().check()
+  await done()
+  await expect(ready()).not.toBeChecked()
+  // 選好了才重新加入，算新的一項
+  await ready().check()
+  await choose()
+  await snack().uncheck()
+  await done()
+  await choose()
+  await snack().check()
+  await done()
+  await expect(ready()).not.toBeChecked()
+
+  // 取消後直接去清除資料或匯入備份，都不帶回
+  for (const reset of ['clear', 'import'] as const) {
+    await ready().check()
+    await choose()
+    await snack().uncheck()
+    await go(page, 6)
+    if (reset === 'clear') {
+      await page.getByRole('button', { name: '清除全部資料' }).click()
+      await page.getByRole('dialog').getByRole('button', { name: /清除/ }).click()
+    } else await importData(page, serializeBackup(createEmptyData()))
+    await go(page, 5)
+    await expect(ready()).not.toBeChecked()
+    await choose()
+    await snack().uncheck()
+    await snack().check()
+    await done()
+    await expect(ready()).not.toBeChecked()
+  }
 })
 
 test('準備清單：一列兩項，放不下就變一欄，不溢出 [手機]', async ({ page }) => {

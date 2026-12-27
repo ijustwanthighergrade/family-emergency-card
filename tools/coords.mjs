@@ -80,8 +80,20 @@ function outside(point, county, town, village) {
 }
 
 /**
+ * 地址在縣市、鄉鎮市區之後明白寫出的里（村），必須是同一區現有的；沒寫是空字串。
+ * 「阿蓮里中正路」是里，「阿蓮里路」「阿蓮里一街」是路名。
+ * @param {Villages} villages @param {{ county: string, town: string, address: string }} s
+ */
+function addressVillage(villages, { county, town, address }) {
+  const text = address.replaceAll('台', '臺').replace(/^\d{3,6}\s*(?=\D)/, '')
+  if (!town || !text.startsWith(county + town)) return ''
+  const rest = text.slice((county + town).length)
+  return Object.keys(villages[county][town]).find((v) => /[里村]$/.test(v) && rest.startsWith(v) && !/^[一二三四五六七八九十]*(?:[路街巷段]|大道)/.test(rest.slice(v.length))) ?? ''
+}
+
+/**
  * 檢查一筆官方座標。沒註明鄉鎮市區就看整個縣市；村里對不到（改名、缺字）就只看鄉鎮市區。
- * 清單所列地區和地址不同時，符合其中一個就不算座標有誤。
+ * 清單所列地區或村里和地址不同時，符合其中一個就不算座標有誤。
  * @param {string[]} cells 官方的座標欄；沒有座標欄就是空陣列
  * @param {Villages} villages
  * @param {{ county: string, town: string, village: string, address: string }} s
@@ -99,6 +111,10 @@ export function checkPoint(cells, villages, s) {
   if (!point || point.some(Number.isInteger)) return none(ISSUE.malformed)
   const problem = outside(point, villages[s.county], s.town, s.village)
   if (!problem || (other && !outside(point, villages[other.county], other.town, ''))) return { point, issue: null, km: null, other }
+  if (problem.issue === ISSUE.village) {
+    const stated = addressVillage(villages, s)
+    if (stated && !outside(point, villages[s.county], s.town, stated)) return { point, issue: null, km: null, other }
+  }
   return { point, ...problem, other }
 }
 

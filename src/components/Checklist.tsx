@@ -1,4 +1,4 @@
-import { useId, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import {
   byCategory,
   CATEGORIES,
@@ -41,6 +41,8 @@ interface GroupProps extends Pick<EditorProps, 'data' | 'update'> {
 function Group({ id, items, data, update, open, onOpen }: GroupProps) {
   const hintId = useId()
   const [choosing, setChoosing] = useState(false)
+  // 這次選擇期間拿掉的品項，勾回來時恢復原本的已準備狀態。只在記憶體，選好了或離開這一步就清掉
+  const removed = useRef(new Map<string, ChecklistItem>())
   const suggestions = SUGGESTION_KEYS.filter((k) => suggestion(k).category === id)
   const chosen = new Set(data.checklist.map((i) => i.key))
   const more = suggestions.filter((k) => !chosen.has(k)).length
@@ -67,12 +69,15 @@ function Group({ id, items, data, update, open, onOpen }: GroupProps) {
                   text={suggestionText(k)}
                   label={t('放進清單：{0}', suggestionText(k))}
                   checked={chosen.has(k)}
-                  onChange={(on) =>
+                  onChange={(on) => {
+                    const old = data.checklist.find((i) => i.key === k)
+                    if (!on && old) removed.current.set(k, old)
+                    const item = removed.current.get(k) ?? newSuggestedItem(k)
                     update((d) => {
                       const rest = d.checklist.filter((i) => i.key !== k)
-                      return { ...d, checklist: on ? [...rest, newSuggestedItem(k)] : rest }
+                      return { ...d, checklist: on ? [...rest, item] : rest }
                     })
-                  }
+                  }}
                 />
               ))
             : items.map((i) => (
@@ -88,7 +93,14 @@ function Group({ id, items, data, update, open, onOpen }: GroupProps) {
       )}
       {suggestions.length > 0 && (
         <>
-          <button type="button" aria-expanded={choosing} onClick={() => setChoosing(!choosing)}>
+          <button
+            type="button"
+            aria-expanded={choosing}
+            onClick={() => {
+              removed.current.clear()
+              setChoosing(!choosing)
+            }}
+          >
             {choosing ? t('選好了') : t('選擇需要的品項')}
           </button>
           {!choosing && more > 0 && <p className="hint">{t('還有 {0} 項建議品項沒放進清單。', more)}</p>}
