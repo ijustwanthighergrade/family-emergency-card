@@ -4,7 +4,8 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { TEXT_LIMITS } from '../src/model'
 import { fullAddress, HAZARDS, loadShelters, shelterKey, sheltersIn, type OfficialShelter } from '../src/shelters'
-import { buildShelters, HAZARDS as TOOL_HAZARDS, parseCsv, update } from '../tools/update-shelters.mjs'
+import { parseCsv } from '../tools/tables.mjs'
+import { buildShelters, HAZARDS as TOOL_HAZARDS, update } from '../tools/update-shelters.mjs'
 
 describe('專案內的官方清單', async () => {
   const data = await loadShelters()
@@ -80,7 +81,16 @@ describe('更新腳本', () => {
     expect(f.count).toBe(5500)
     expect(JSON.stringify(f)).not.toMatch(/虛構管理人|00-00000000/)
     expect(JSON.stringify(f)).toContain('虛構 場所 一')
-    expect(f.counties['基隆市']['甲區'][0]).toEqual(['虛構場所0', '虛構路0號', '虛構里', 3])
+    expect(f.counties['基隆市']['甲區'][0]).toEqual(['虛構場所0', '虛構路0號', '虛構里', 3, 2400000, 12100000])
+  })
+  it('缺漏、超出台灣或離同區其他場所太遠的座標都當成沒有', () => {
+    const f = buildShelters(edit((r) => {
+      r[0][4] = r[0][5] = ''
+      r[1][4] = '139.7'
+      r[2][5] = '22.6'
+    }), '2026-12-27')
+    const of = (i: number) => Object.values(f.counties).flatMap((t) => Object.values(t).flat()).find((x) => x[0] === `虛構場所${i}`)!.slice(4)
+    expect([0, 1, 2, 3].map(of)).toEqual([[0, 0], [0, 0], [0, 0], [2400000, 12100000]])
   })
   it.each<[string, () => string, RegExp]>([
     ['缺少欄位', () => csv(rows(), HEADER.replace('適用災害類別', '災害')), /缺少欄位：適用災害類別/],
@@ -93,6 +103,7 @@ describe('更新腳本', () => {
     ['地址大量空白', () => edit((r) => r.slice(0, 100).forEach((x) => (x[3] = ''))), /地址空白的有 100 筆/],
     ['電話混進地址', () => edit((r) => { r[0][3] = '虛構路 02-12345678'; r[0][11] = '02-12345678' }), /管理人電話/],
     ['回傳的是網頁', () => '<!doctype html><title>維護中</title>', /缺少欄位/],
+    ['座標大量缺漏', () => edit((r) => r.slice(0, 600).forEach((x) => (x[4] = ''))), /只有 4900 筆有合理的座標/],
     ['空白檔案', () => '', /缺少欄位/],
   ])('拒絕：%s', (_n, make, message) => expect(() => buildShelters(make(), '2026-12-27')).toThrow(message))
   it('比上一版少一成以上就拒絕', () => {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { parseBackup, serializeBackup } from '../src/backup'
 import { COUNT_LIMITS, createEmptyData, newMember, removeContact, removeMember, SCHEMA_VERSION, TEXT_LIMITS } from '../src/model'
-import { fictional, withShelters } from './fixtures'
+import { fictional, withAirRaid, withShelters } from './fixtures'
 import v1 from './fixtures/backup-v1.json?raw'
 
 /** 修改序列化後的備份再解析，模擬損壞或被竄改的檔案 */
@@ -14,7 +14,7 @@ const errorOf = (r: ReturnType<typeof parseBackup>) => (r.ok ? '' : r.error)
 
 describe('備份往返', () => {
   it('匯出後匯入內容完全相同', () => {
-    for (const data of [fictional(), withShelters(), createEmptyData()]) {
+    for (const data of [fictional(), withShelters(), withAirRaid(), createEmptyData()]) {
       expect(parseBackup(serializeBackup(data))).toEqual({ ok: true, data })
     }
   })
@@ -35,7 +35,7 @@ describe('舊版備份（schemaVersion 1）', () => {
     expect(old.schemaVersion).toBe(1)
     expect(parseBackup(v1)).toEqual({
       ok: true,
-      data: { ...old.data, shelters: [], airRaidShelters: [], sheltersInCompact: false },
+      data: { ...old.data, shelters: [], airRaidPicked: [], airRaidShelters: [], sheltersInCompact: false },
     })
   })
   it('匯入後再匯出就是新版，內容相同', () => {
@@ -51,6 +51,35 @@ describe('舊版備份（schemaVersion 1）', () => {
     expect(parseBackup(JSON.stringify(old)).ok).toBe(false)
     expect(parseBackup(JSON.stringify({ ...old, data: null })).ok).toBe(false)
   })
+})
+
+describe('舊版備份（schemaVersion 2）', () => {
+  it('仍可匯入，官方防空清單補成空白，其餘不變', () => {
+    const { airRaidPicked: _, ...data } = withShelters()
+    expect(parseBackup(JSON.stringify({ app: 'family-emergency-card', schemaVersion: 2, data }))).toEqual({ ok: true, data: { ...data, airRaidPicked: [] } })
+  })
+})
+
+describe('備份裡的官方防空避難處所', () => {
+  const change = (edit: (d: any) => void) => {
+    const root = JSON.parse(serializeBackup(withAirRaid()))
+    edit(root.data)
+    return parseBackup(JSON.stringify(root)).ok
+  }
+  it.each(['2022', '2026-03', '2026-12-01'])('接受資料日期 %s', (date) => expect(change((d) => (d.airRaidPicked[0].date = date))).toBe(true))
+  it.each<[string, (d: any) => void]>([
+    ['新版缺少欄位', (d) => delete d.airRaidPicked],
+    ['過多', (d) => (d.airRaidPicked = Array.from({ length: COUNT_LIMITS.airRaidPicked + 1 }, (_, i) => ({ ...d.airRaidPicked[0], id: `o${i}` })))],
+    ['不認得的日期依據', (d) => (d.airRaidPicked[0].basis = 'guess')],
+    ['資料日期空白', (d) => (d.airRaidPicked[0].date = '')],
+    ['資料日期不存在', (d) => (d.airRaidPicked[0].date = '2026-13')],
+    ['資料日期不完整', (d) => (d.airRaidPicked[0].date = '2026-')],
+    ['資料日期夾帶文字', (d) => (d.airRaidPicked[0].date = '<b>1</b>')],
+    ['資料集編號是文字', (d) => (d.airRaidPicked[0].dataset = '1')],
+    ['沒有來源機關', (d) => delete d.airRaidPicked[0].agency],
+    ['下載日期空白', (d) => (d.airRaidPicked[0].downloadedOn = '')],
+    ['地址過長', (d) => (d.airRaidPicked[0].address = 'x'.repeat(TEXT_LIMITS.shelterAddress * 2 + 1))],
+  ])('拒絕：%s', (_n, edit) => expect(change(edit)).toBe(false))
 })
 
 describe('備份裡的避難地點', () => {
@@ -75,7 +104,7 @@ describe('拒絕不正確的檔案', () => {
     expect(parseBackup(raw).ok).toBe(false)
   })
   it('不支援的版本有清楚說明', () => {
-    expect(errorOf(tampered((r) => (r.schemaVersion = 3)))).toContain('不支援的備份版本')
+    expect(errorOf(tampered((r) => (r.schemaVersion = SCHEMA_VERSION + 1)))).toContain('不支援的備份版本')
     expect(errorOf(tampered((r) => (r.schemaVersion = '1')))).toContain('不支援的備份版本')
   })
   it.each<[string, (r: any) => void]>([

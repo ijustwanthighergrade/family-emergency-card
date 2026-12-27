@@ -605,6 +605,202 @@ test('避難地點：官方清單載入失敗有說明、不影響已填內容�
   ;(info as any).bad.length = 0 // 刻意中斷下載，瀏覽器會自己記錄一則錯誤
 })
 
+const AIR_LIST = '**/assets/air-raid-*.js'
+const air = (p: Page) => p.getByRole('region', { name: '防空避難處所（空襲用）' })
+const airList = (p: Page) => p.getByTestId('air-raid-list').getByRole('listitem')
+async function openAirRaid(p: Page, county: string, town?: string) {
+  await go(p, 3)
+  await air(p).getByRole('button', { name: /載入防空避難清單（約 [\d.]+ MB）/ }).click()
+  await air(p).getByLabel('縣市', { exact: true }).selectOption(county)
+  if (town) await air(p).getByLabel('鄉鎮市區').selectOption(town)
+}
+
+test('防空清單：大型行政區分批顯示、可篩選，勾選後標明來源與日期', async ({ page }) => {
+  const loaded: string[] = []
+  page.on('request', (r) => loaded.push(r.url()))
+  await openAirRaid(page, '臺北市', '大安區')
+  expect(loaded).toHaveLength(1)
+  await expect(airList(page)).toHaveCount(30)
+  await expect(page.getByTestId('air-raid-source')).toContainText(/臺北市政府警察局.*資料日期：\d{4}.*下載，資料集編號 151681/s)
+  await air(page).getByRole('button', { name: '再顯示 30 處' }).click()
+  await expect(airList(page)).toHaveCount(60)
+  await expect(airList(page).nth(30).getByRole('checkbox')).toBeFocused()
+  const village = await air(page).getByLabel('村里').locator('option').nth(1).innerText()
+  await air(page).getByLabel('村里').selectOption(village)
+  await expect(airList(page).first()).toContainText('臺北市')
+  await air(page).getByLabel('用名稱或路名篩選').fill('查無此路名')
+  await expect(air(page).getByText('沒有符合的場所。')).toBeVisible()
+  await air(page).getByLabel('用名稱或路名篩選').fill('')
+  const name = await airList(page).first().locator('strong').innerText()
+  await airList(page).first().getByRole('checkbox').check()
+  const official = card(page).locator('section', { hasText: '防空避難處所（空襲用，官方清單）' })
+  await expect(official).toContainText(name)
+  await expect(official).toContainText(/來源機關：臺北市政府警察局.*資料日期：\d{4}/)
+  await expect(card(page)).not.toContainText('家人自填')
+  // 已選的可以刪除，焦點回到清單按鈕
+  await page.getByTestId('picked-air-raid').getByRole('button', { name: `刪除${name}` }).click()
+  await expect(official).toHaveCount(0)
+  await expect(air(page).getByRole('button', { name: '收起防空避難清單' })).toBeFocused()
+  expect(loaded).toHaveLength(1) // 換地區不會再下載
+})
+
+test('防空清單：沒有清單、資料較舊、日期不明、不對外開放都看得出來；上限 10 處', async ({ page }) => {
+  await openAirRaid(page, '金門縣')
+  const status = air(page).getByRole('status')
+  await expect(status.filter({ hasText: '沒有找到可用的公開清單' })).toBeVisible()
+  await expect(air(page).getByLabel('鄉鎮市區')).toBeDisabled()
+  await expect(air(page).getByRole('link', { name: /到警政署網站查/ })).toBeVisible()
+  await expect(air(page).getByRole('button', { name: '新增防空避難處所' })).toBeVisible()
+  await air(page).getByLabel('縣市', { exact: true }).selectOption('雲林縣')
+  await expect(status.filter({ hasText: '網站不讓程式下載' })).toBeVisible()
+  await air(page).getByLabel('縣市', { exact: true }).selectOption('高雄市')
+  await expect(page.getByTestId('air-raid-source')).toContainText('這份資料較舊')
+  await air(page).getByLabel('縣市', { exact: true }).selectOption('嘉義縣')
+  await expect(page.getByTestId('air-raid-source')).toContainText('資料日期：不知道')
+  await air(page).getByLabel('鄉鎮市區').selectOption('民雄鄉')
+  await air(page).getByLabel('用名稱或路名篩選').fill('農會')
+  await expect(airList(page).filter({ hasText: '不對外開放' }).first()).toBeVisible()
+  await air(page).getByLabel('用名稱或路名篩選').fill('')
+  for (let i = 0; i < 10; i++) await airList(page).nth(i).getByRole('checkbox').check()
+  await expect(airList(page).nth(10).getByRole('checkbox')).toBeDisabled()
+  await expect(air(page).getByText('已達 10 筆上限。')).toBeVisible()
+  await page.getByLabel('把避難地點放進隨身精簡卡').check()
+  await expect(page.getByText(/目前精簡版共 \d+ 張小卡/)).toBeVisible()
+})
+
+test('防空清單：載入失敗可重試', async ({ page }, info) => {
+  await go(page, 3)
+  await page.route(AIR_LIST, (r) => r.abort())
+  await air(page).getByRole('button', { name: /載入防空避難清單/ }).click()
+  await expect(air(page).getByRole('alert')).toContainText('官方清單沒有載入成功')
+  await page.unroute(AIR_LIST)
+  await air(page).getByRole('button', { name: '再試一次' }).click()
+  await expect(air(page).getByLabel('縣市', { exact: true })).toBeVisible()
+  ;(info as any).bad.length = 0 // 刻意中斷下載，瀏覽器會自己記錄一則錯誤
+})
+
+/** 記錄定位被呼叫幾次；其餘交給瀏覽器 */
+const countGeo = (p: Page) =>
+  p.addInitScript(() => {
+    const w = window as any
+    w.geoCalls = 0
+    for (const k of ['getCurrentPosition', 'watchPosition'] as const) {
+      const real = Geolocation.prototype[k] as any
+      Geolocation.prototype[k] = function (this: Geolocation, ...a: any[]) {
+        w.geoCalls++
+        return real.apply(this, a)
+      } as any
+    }
+  })
+const geoCalls = (p: Page) => p.evaluate(() => (window as any).geoCalls)
+const meters = (texts: string[]) =>
+  texts.map((x) => {
+    const [, n, unit] = /直線約 ([\d.]+) (公尺|公里)/.exec(x)!
+    return Number(n) * (unit === '公里' ? 1000 : 1)
+  })
+
+test('依位置排序：按了才定位，跨縣市由近到遠，座標不留在任何地方', async ({ page, context }) => {
+  await context.grantPermissions(['geolocation'])
+  // 新北與臺北交界附近的公開地點（永福橋一帶）
+  await context.setGeolocation({ latitude: 25.01357, longitude: 121.52468, accuracy: 35 })
+  await countGeo(page)
+  await page.reload()
+  for (const n of [1, 2, 3, 4, 3]) await go(page, n)
+  await page.getByRole('button', { name: '打開官方清單' }).click()
+  await air(page).getByRole('button', { name: /載入防空避難清單/ }).click()
+  await expect(page.getByText('不一定是家裡；要找家附近的，請在家裡按。').first()).toBeVisible()
+  expect(await geoCalls(page)).toBe(0)
+
+  await page.getByRole('button', { name: '用我現在的位置排序' }).first().click()
+  const near = page.getByTestId('air-raid-nearby').getByRole('listitem')
+  await expect(near).toHaveCount(20)
+  expect(await geoCalls(page)).toBe(1)
+  await expect(page.getByText('定位誤差約 40 公尺').first()).toBeVisible()
+  await expect(page.getByText('定位誤差很大')).toHaveCount(0)
+  await expect(air(page).getByText(/不會出現在下面，不代表附近沒有：雲林縣、金門縣、花蓮縣/)).toBeVisible()
+  await expect(air(page).getByText(/另有 \d+ 筆沒有座標/)).toBeVisible()
+  await expect(air(page).getByText('不是步行距離，也不代表能走到、安全或有開放')).toBeVisible()
+  for (let i = 0; i < 4; i++) await air(page).getByRole('button', { name: '再顯示 20 處' }).click()
+  await expect(near).toHaveCount(100)
+  const texts = await near.allInnerTexts()
+  const d = meters(texts)
+  expect(d).toEqual([...d].sort((a, b) => a - b))
+  expect(new Set(texts.map((x) => /(臺北市|新北市)/.exec(x)?.[1]))).toEqual(new Set(['臺北市', '新北市']))
+
+  const shelters = page.getByTestId('shelter-nearby').getByRole('listitem')
+  await expect(shelters).toHaveCount(20)
+  await page.getByLabel('災害類別').selectOption('震災')
+  for (const x of await shelters.allInnerTexts()) expect(x).toMatch(/適用災害：.*震災/)
+  await shelters.first().getByRole('checkbox').check()
+  await near.first().getByRole('checkbox').check()
+
+  // 保存草稿、備份、離線卡片都沒有座標或距離
+  await page.getByRole('button', { name: '預覽、列印與下載', exact: true }).click()
+  await go(page, 6)
+  await page.getByLabel(/在此裝置保存草稿/).check()
+  const saved = [await stored(page), (await download(page, '匯出備份檔')).text, (await download(page, '下載離線 HTML')).text, await card(page).innerText()]
+  for (const x of saved) expect(x).not.toMatch(/25\.01|121\.52|2501357|12152468|直線約|accuracy|"lat"/)
+
+  // 離開再回來要重新按；清除後回到縣市選單
+  await go(page, 3)
+  expect(await geoCalls(page)).toBe(1)
+  await page.getByRole('button', { name: '打開官方清單' }).click()
+  await page.getByRole('button', { name: '用我現在的位置排序' }).click()
+  await page.getByRole('button', { name: '清除位置，回到縣市選單' }).click()
+  await expect(page.getByLabel('縣市', { exact: true })).toBeVisible()
+  await expect(page.getByTestId('shelter-nearby')).toHaveCount(0)
+  await page.reload()
+  await go(page, 3)
+  expect(await geoCalls(page)).toBe(0)
+})
+
+test('依位置排序：誤差大、不在台灣、拒絕、不支援都有說明，縣市選單仍可用', async ({ page, context }) => {
+  await context.grantPermissions(['geolocation'])
+  await context.setGeolocation({ latitude: 25.05, longitude: 121.5, accuracy: 3000 })
+  await go(page, 3)
+  await page.getByRole('button', { name: '打開官方清單' }).click()
+  const ask = page.getByRole('button', { name: '用我現在的位置排序' })
+  await ask.click()
+  await expect(page.getByText(/定位誤差約 3\.0 公里/)).toBeVisible()
+  await expect(page.getByText(/定位誤差很大/)).toBeVisible()
+  await page.getByRole('button', { name: '清除位置，回到縣市選單' }).click()
+
+  await context.setGeolocation({ latitude: 35.68, longitude: 139.76 })
+  await ask.click()
+  await expect(page.getByText('取得的位置不在台灣範圍內')).toBeVisible()
+  await context.clearPermissions()
+  await ask.click()
+  await expect(page.getByText('沒有取得定位權限')).toBeVisible()
+  await page.evaluate(() => Object.defineProperty(navigator, 'geolocation', { value: undefined, configurable: true }))
+  await ask.click()
+  await expect(page.getByText('不支援定位')).toBeVisible()
+  await expect(ask).toBeFocused()
+  await page.getByLabel('縣市', { exact: true }).selectOption('連江縣')
+  await page.getByLabel('鄉鎮市區').selectOption('南竿鄉')
+  await expect(list(page).getByRole('listitem').first()).toBeVisible()
+})
+
+for (const width of [320, 375, 1280]) {
+  test(`防空清單與距離排序在 ${width}px 不溢出、按鈕夠大 [手機]`, async ({ page, context }) => {
+    await page.setViewportSize({ width, height: 800 })
+    await context.grantPermissions(['geolocation'])
+    await context.setGeolocation({ latitude: 25.05, longitude: 121.5, accuracy: 3000 })
+    await openAirRaid(page, '臺北市', '大安區')
+    const check = async () =>
+      expect(
+        await page.evaluate(() => ({
+          wide: document.documentElement.scrollWidth > innerWidth,
+          small: [...document.querySelectorAll<HTMLElement>('section.row button, section.row select, section.row label.check, section.row .link-button')].filter((e) => e.offsetHeight < 44).map((e) => e.innerText),
+        })),
+      ).toEqual({ wide: false, small: [] })
+    await airList(page).first().getByRole('checkbox').check()
+    await check()
+    await air(page).getByRole('button', { name: '用我現在的位置排序' }).click()
+    await expect(page.getByTestId('air-raid-nearby')).toBeVisible()
+    await check()
+  })
+}
+
 test('防空避難處所：連到警政署、最多 3 處、標明不是官方確認', async ({ page }) => {
   await go(page, 3)
   const link = page.getByRole('link', { name: /到警政署網站查防空避難處所/ })
@@ -723,7 +919,7 @@ for (const [size, px] of [['標準', 18], ['大', 21], ['特大', 24]] as const)
 }
 
 for (const { code, tag, name } of LANGS.filter((l) => l.code !== 'zh')) {
-  test(`${name}：每一步都已翻譯、不溢出，自己填的內容不變 [手機] [語言]`, async ({ page }) => {
+  test(`${name}：每一步都已翻譯、不溢出，自己填的內容不變 [手機] [語言]`, async ({ page, context }) => {
     await page.setViewportSize({ width: 320, height: 700 })
     await page.getByLabel('姓名或暱稱').fill('虛構小安')
     await page.getByLabel(/語言/).selectOption(code)
@@ -737,7 +933,7 @@ for (const { code, tag, name } of LANGS.filter((l) => l.code !== 'zh')) {
         const chosen = [...document.querySelectorAll<HTMLElement>('option[lang="zh-Hant-TW"]')].map((e) => e.textContent!)
         let text = [...document.querySelectorAll('.app > *')].map((e) => (e as HTMLElement).innerText).join('\n')
         for (const o of [...official, ...chosen].sort((a, b) => b.length - a.length)) text = text.replaceAll(o, '')
-        const labels = [...document.querySelectorAll('[aria-label]')].map((e) => e.getAttribute('aria-label')).join('\n').replaceAll('五峰活動中心', '')
+        const labels = [...document.querySelectorAll('[aria-label]')].map((e) => e.getAttribute('aria-label')).join('\n').replaceAll('五峰活動中心', '').replaceAll('一般建築', '')
         return {
           cjk: (text + labels + document.title).replace(/語言|中文|「防空避難」|虛構小安|｜|＋/g, '').match(/.{0,12}[\u3000-\u303f\u4e00-\u9fff\uff00-\uffef].{0,12}/g),
           fits: document.documentElement.scrollWidth <= innerWidth,
@@ -756,6 +952,26 @@ for (const { code, tag, name } of LANGS.filter((l) => l.code !== 'zh')) {
         await list(page).getByRole('checkbox').first().check()
         await page.locator('section.row [data-add]').last().click()
         await check('step 3 list')
+        // 防空避難清單，以及兩份清單的距離排序
+        await page.getByTestId('air-raid-open').click()
+        await expect(page.locator('.shelter-filters')).toHaveCount(2)
+        const air = page.locator('.shelter-filters').last().locator('select')
+        await air.nth(0).selectOption('雲林縣')
+        await check('no list')
+        await air.nth(0).selectOption('高雄市')
+        await air.nth(1).selectOption('三民區')
+        await page.getByTestId('air-raid-list').getByRole('checkbox').first().check()
+        await check('air raid list')
+        await context.grantPermissions(['geolocation'])
+        await context.setGeolocation({ latitude: 22.63, longitude: 120.3, accuracy: 5000 })
+        await page.getByTestId('locate').first().click()
+        await expect(page.getByTestId('air-raid-nearby').getByRole('checkbox')).toHaveCount(20)
+        await check('nearby')
+        await page.getByTestId('locate').first().click()
+        await context.clearPermissions()
+        await page.getByTestId('locate').first().click()
+        await expect(page.getByTestId('locate-error').first()).toBeVisible()
+        await check('denied')
       }
       if (i === 1) await expect(page.locator('[data-row] input').first()).toHaveValue('虛構小安')
       if (i < 6) await page.locator('.step-buttons .primary').click()

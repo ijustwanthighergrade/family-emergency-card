@@ -531,13 +531,13 @@ h2:focus-visible {
 }
 /* 避難地點 */
 .row > h4,
-.row > h5 {
+.row h5 {
   color: var(--navy);
   font-size: 1.1rem;
   line-height: 1.35;
   margin: 0 0 0.25rem;
 }
-.row > h5 {
+.row h5 {
   font-size: 1rem;
   margin-top: 0.75rem;
 }

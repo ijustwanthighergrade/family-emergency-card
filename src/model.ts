@@ -1,8 +1,8 @@
 import { allVersions, t, type Key } from './i18n'
 import type { Hazard } from './shelters'
 
-/** 2：加入避難地點。版本 1 的備份檔與草稿仍可讀取，見 backup.ts。 */
-export const SCHEMA_VERSION = 2
+/** 2：加入避難地點。3：防空避難處所可從官方清單勾選。舊版備份檔與草稿仍可讀取，見 backup.ts。 */
+export const SCHEMA_VERSION = 3
 export const APP_ID = 'family-emergency-card'
 
 /** 照護需求可對應某位成員，或整個家庭（例如寵物）。空字串代表尚未選擇。 */
@@ -49,6 +49,32 @@ export interface PickedShelter {
   downloadedOn: string
 }
 
+export const AIR_RAID_BASES = ['stated', 'file', 'page'] as const
+/** date 的依據。stated：官方標示的資料日期；file：檔案更新日期；page：都沒有，只知道官方網頁何時更新 */
+export type AirRaidBasis = (typeof AIR_RAID_BASES)[number]
+
+/** 從各縣市官方清單勾選的防空避難處所，和自己填的 AirRaidShelter 分開存，才不會混淆。 */
+export interface PickedAirRaid {
+  id: string
+  county: string
+  /** 官方地址看不出鄉鎮市區時為空字串 */
+  town: string
+  village: string
+  /** 很多縣市沒有名稱，照實留空 */
+  name: string
+  kind: string
+  address: string
+  /** 官方備註，例如「不對外開放」 */
+  note: string
+  agency: string
+  /** 政府資料開放平臺的資料集編號 */
+  dataset: number
+  /** YYYY、YYYY-MM 或 YYYY-MM-DD，意義見 basis */
+  date: string
+  basis: AirRaidBasis
+  downloadedOn: string
+}
+
 export interface CareNeed {
   id: string
   memberId: string
@@ -78,6 +104,7 @@ export interface CardData {
   backupPlace: Place
   lostContactPlan: string
   shelters: PickedShelter[]
+  airRaidPicked: PickedAirRaid[]
   airRaidShelters: AirRaidShelter[]
   sheltersInCompact: boolean
   care: CareNeed[]
@@ -99,12 +126,14 @@ export const TEXT_LIMITS = {
   village: 20,
   shelterName: 80,
   shelterAddress: 150,
+  shelterNote: 20,
+  agency: 40,
   plan: 1000,
   care: 500,
   checklist: 80,
 } as const
 
-export const COUNT_LIMITS = { members: 20, contacts: 20, care: 20, checklist: 50, shelters: 10, airRaidShelters: 3 } as const
+export const COUNT_LIMITS = { members: 20, contacts: 20, care: 20, checklist: 50, shelters: 10, airRaidPicked: 10, airRaidShelters: 3 } as const
 
 export const CARE_FIELDS = [
   { key: 'allergies', label: '過敏' },
@@ -160,6 +189,7 @@ export function createEmptyData(): CardData {
     backupPlace: { name: '', detail: '' },
     lostContactPlan: '',
     shelters: [],
+    airRaidPicked: [],
     airRaidShelters: [],
     sheltersInCompact: false,
     care: [],
@@ -188,7 +218,7 @@ const filled = (s: string) => s.trim() !== ''
 
 export const contactHasContent = (c: Contact) => [c.name, c.relation, c.phone, c.note].some(filled)
 export const airRaidHasContent = (a: AirRaidShelter) => filled(a.name) || filled(a.address)
-export const hasShelters = (d: CardData) => d.shelters.length > 0 || d.airRaidShelters.some(airRaidHasContent)
+export const hasShelters = (d: CardData) => d.shelters.length > 0 || d.airRaidPicked.length > 0 || d.airRaidShelters.some(airRaidHasContent)
 export const careHasContent = (c: CareNeed) => CARE_FIELDS.some(({ key }) => filled(c[key]))
 
 export function memberLabel(data: CardData, id: string): string {

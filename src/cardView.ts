@@ -1,3 +1,4 @@
+import { dateText, isOld } from './airRaid'
 import { getLang, t } from './i18n'
 import { airRaidHasContent, CARE_FIELDS, careHasContent, contactHasContent, memberLabel, type CardData } from './model'
 import { fullAddress, hasMissingChar } from './shelters'
@@ -93,19 +94,50 @@ export function buildSections(data: CardData, variant: Variant): Section[] {
     entries: [{ fields: [field(undefined, data.lostContactPlan)] }],
   }
 
-  // 三種地點分開列：家人約定的集合地點、自己填的防空避難處所、官方清單的收容處所
+  // 分開列：家人約定的集合地點、防空避難處所（官方清單與自填再分開）、官方清單的收容處所
   const always = t('場所不一定開放，以政府當時公告為準。')
   const airRaid = data.airRaidShelters.filter(airRaidHasContent)
   const dates = [...new Set(data.shelters.map((s) => s.downloadedOn))].sort().join(t('、'))
+  const official: Section = {
+    title: t('防空避難處所（空襲用，官方清單）'),
+    entries: data.airRaidPicked.map((s) => ({
+      fields: [
+        ...(s.name ? [field(t('名稱'), s.name, { zh: true })] : []),
+        // 小卡空間有限，有名稱時就不再列類別
+        ...(s.kind && !(compact && s.name) ? [field(t('類別'), s.kind, { zh: true })] : []),
+        s.address ? field(t('地址'), fullAddress(s), { zh: true }) : { label: t('地址'), value: t('官方資料沒有地址'), missing: true },
+        ...(s.note ? [field(t('官方備註'), s.note, { zh: true })] : []),
+        field(t('來源機關'), s.agency, { zh: true }),
+        { label: t('資料日期'), value: isOld(s) ? t('{0}（較舊，請再確認）', dateText(s)) : dateText(s) },
+      ],
+    })),
+  }
+  const airRaidDates = [...new Set(data.airRaidPicked.map((s) => s.downloadedOn))].sort().join(t('、'))
   const shelterSections: Section[] = [
-    withNote(
+    ...(official.entries.length
+      ? [
+          withNote(
+            official,
+            sentences(
+              t('{0} 從政府資料開放平臺下載。', airRaidDates),
+              ...(!compact && data.airRaidPicked.some((s) => hasMissingChar({ ...s, name: s.name + s.kind }))
+                ? [t('名稱或地址裡的「?」是官方資料原本就缺少的字。')]
+                : []),
+              always,
+            ),
+            compact,
+          ),
+        ]
+      : []),
+    // 官方清單和自填都沒有時，才顯示「尚未填寫」
+    ...(official.entries.length && !airRaid.length ? [] : [withNote(
       {
         title: t('防空避難處所（空襲用，家人自填）'),
         entries: airRaid.map((a) => ({ fields: [field(t('名稱'), a.name), field(t('地址'), a.address)] })),
       },
       sentences(t('由家人自行查詢填寫，不是官方確認的資料。'), always),
       compact,
-    ),
+    )]),
     withNote(
       {
         title: t('避難收容處所（地震、水災等用，官方清單）'),

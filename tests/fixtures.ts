@@ -19,6 +19,18 @@ export function fictional(): CardData {
   }
 }
 
+/** 從官方清單勾選的防空避難處所，內容是虛構的：一筆有名稱，一筆只有類別、資料較舊且不對外開放 */
+export function withAirRaid(): CardData {
+  const base = { county: '虛構縣', town: '虛構鎮', village: '虛構里', note: '', agency: '虛構縣警察局', dataset: 1, downloadedOn: '2026-12-27' }
+  return {
+    ...withShelters(),
+    airRaidPicked: [
+      { ...base, id: 'o1', name: '虛構大廈', kind: '虛構住宅', address: '虛構路3號', date: '2026-12-01', basis: 'stated' },
+      { ...base, id: 'o2', name: '', kind: '虛構工廠', address: '虛構路4號', note: '不對外開放', date: '2022', basis: 'stated' },
+    ],
+  }
+}
+
 /** 加上避難地點。名稱與地址都是虛構的，和官方清單無關。 */
 export function withShelters(): CardData {
   return {

@@ -3,7 +3,7 @@ import { buildSections, type Section } from '../src/cardView'
 import { buildOfflineHtml } from '../src/exportHtml'
 import { COUNT_LIMITS, createEmptyData, newCare, newContact, TEXT_LIMITS } from '../src/model'
 import { paginate, wrapLines } from '../src/paginate'
-import { fictional, withShelters } from './fixtures'
+import { fictional, withAirRaid, withShelters } from './fixtures'
 
 const EVIL = `<script>alert(1)</script><img src=x onerror="alert(1)"></style></title>"'&`
 
@@ -72,6 +72,18 @@ describe('避難地點', () => {
     expect(all(get(s, OFFICIAL))).not.toContain('虛構大樓地下室')
     expect(get(s, OFFICIAL).note).toMatch(/消防署.*2026-12-27 下載.*以政府當時公告為準/)
   })
+  it('防空避難處所：官方勾選與自填分開列，各自標明來源', () => {
+    const s = buildSections(withAirRaid(), 'full')
+    const official = get(s, '防空避難處所（空襲用，官方清單）')
+    expect(official.entries[0].fields.map((f) => f.value)).toEqual(['虛構大廈', '虛構住宅', '虛構縣虛構鎮虛構里 虛構路3號', '虛構縣警察局', '2026-12-01'])
+    // 沒有名稱就列類別，不編名稱；較舊與不開放都看得出來
+    expect(official.entries[1].fields.map((f) => f.value)).toEqual(['虛構工廠', '虛構縣虛構鎮虛構里 虛構路4號', '不對外開放', '虛構縣警察局', '2022（較舊，請再確認）'])
+    expect(official.note).toMatch(/2026-12-27 從政府資料開放平臺下載.*以政府當時公告為準/)
+    expect(all(official)).not.toMatch(/虛構大樓地下室|虛構國小/)
+    expect(all(get(s, AIR))).not.toMatch(/虛構大廈|虛構工廠|警察局/)
+    const none = buildSections({ ...withAirRaid(), airRaidShelters: [] }, 'full')
+    expect(get(none, AIR)).toBeUndefined()
+  })
   it('官方沒寫地址或災害類別時照實說明', () => {
     const e = get(buildSections(withShelters(), 'full'), OFFICIAL).entries[1]
     expect(e.fields.map((f) => f.value)).toEqual(['虛構活動中心', '官方資料沒有地址', '官方資料未註明'])
@@ -136,6 +148,12 @@ describe('隨身卡分頁', () => {
     d.shelters = Array.from({ length: COUNT_LIMITS.shelters }, (_, i) => ({
       ...withShelters().shelters[0],
       id: `s${i}`,
+      name: fill(TEXT_LIMITS.shelterName),
+      address: fill(TEXT_LIMITS.shelterAddress),
+    }))
+    d.airRaidPicked = Array.from({ length: COUNT_LIMITS.airRaidPicked }, (_, i) => ({
+      ...withAirRaid().airRaidPicked[0],
+      id: `o${i}`,
       name: fill(TEXT_LIMITS.shelterName),
       address: fill(TEXT_LIMITS.shelterAddress),
     }))

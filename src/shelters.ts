@@ -1,5 +1,6 @@
 import type { Key } from './i18n'
 import type { PickedShelter } from './model'
+import type { Located } from './nearby'
 
 /** 順序即資料檔裡的位元順序，必須和 tools/update-shelters.mjs 相同 */
 export const HAZARDS = ['水災', '震災', '土石流', '海嘯', '核子事故', '坡地災害'] as const satisfies readonly Key[]
@@ -8,7 +9,8 @@ export type Hazard = (typeof HAZARDS)[number]
 export const AIR_RAID_LOOKUP = 'https://adr.npa.gov.tw/'
 
 export type OfficialShelter = Omit<PickedShelter, 'id' | 'downloadedOn'>
-type Row = readonly [name: string, address: string, village: string, hazards: number]
+/** 座標是度 × 100000，沒有就是 0 */
+type Row = readonly [name: string, address: string, village: string, hazards: number, lat: number, lng: number]
 export interface ShelterData {
   downloadedOn: string
   count: number
@@ -23,27 +25,31 @@ export interface ShelterData {
 export const loadShelters = async (): Promise<ShelterData> =>
   (await import('./data/shelters.json')).default as unknown as ShelterData
 
-export function sheltersIn(data: ShelterData, county: string, town: string): OfficialShelter[] {
-  return (data.counties[county]?.[town] ?? []).map(([name, address, village, mask]) => ({
-    county,
-    town,
-    village,
-    name,
-    address,
-    hazards: HAZARDS.filter((_, i) => mask & (1 << i)),
+/** 座標只用來排序，不放進 OfficialShelter，所以不會存進備份或印在卡片上 */
+const pointsIn = (data: ShelterData, county: string, town: string): Located<OfficialShelter>[] =>
+  (data.counties[county]?.[town] ?? []).map(([name, address, village, mask, lat, lng]) => ({
+    item: { county, town, village, name, address, hazards: HAZARDS.filter((_, i) => mask & (1 << i)) },
+    lat: lat / 1e5,
+    lng: lng / 1e5,
   }))
-}
+
+export const sheltersIn = (data: ShelterData, county: string, town: string): OfficialShelter[] =>
+  pointsIn(data, county, town).map((x) => x.item)
+
+/** 全國有座標的場所，跨縣市排序用 */
+export const locatedShelters = (data: ShelterData): Located<OfficialShelter>[] =>
+  Object.entries(data.counties).flatMap(([c, towns]) => Object.keys(towns).flatMap((x) => pointsIn(data, c, x))).filter((x) => x.lat)
 
 /** 官方資料沒有識別碼，用全部欄位比對是否同一筆 */
 export const shelterKey = (s: OfficialShelter) => JSON.stringify([s.county, s.town, s.village, s.name, s.address, s.hazards])
 
 /** 官方資料裡有些罕用字變成了「?」，不猜測原字 */
-export const hasMissingChar = (s: OfficialShelter) => (s.name + s.village + s.address).includes('?')
+export const hasMissingChar = (s: Pick<OfficialShelter, 'name' | 'village' | 'address'>) => (s.name + s.village + s.address).includes('?')
 
 /**
  * 官方地址有的從縣市寫起，有的只有「1號」。補上缺少的行政區，並用空格和原文隔開；原文不改。
  */
-export function fullAddress(s: OfficialShelter): string {
+export function fullAddress(s: Pick<OfficialShelter, 'county' | 'town' | 'village' | 'address'>): string {
   if (!s.address) return ''
   const same = (part: string) => part !== '' && s.address.replaceAll('台', '臺').includes(part)
   const area = same(s.county) ? '' : same(s.town) ? s.county : s.county + s.town + (same(s.village) ? '' : s.village)

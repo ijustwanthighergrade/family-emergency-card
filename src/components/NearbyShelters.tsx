@@ -1,8 +1,10 @@
-import { useId, useState } from 'react'
+import { useId, useMemo, useState } from 'react'
+import { buildSections } from '../cardView'
 import { getLang, t } from '../i18n'
 import {
   airRaidHasContent,
   COUNT_LIMITS,
+  hasShelters,
   newAirRaidShelter,
   newId,
   TEXT_LIMITS as L,
@@ -15,17 +17,20 @@ import {
   hasMissingChar,
   HAZARDS,
   loadShelters,
+  locatedShelters,
   shelterKey,
   sheltersIn,
   type Hazard,
   type OfficialShelter,
   type ShelterData,
 } from '../shelters'
+import { paginate } from '../paginate'
+import { AirRaidList } from './AirRaidList'
 import type { EditorProps } from './Editor'
 import { AddButton, CheckField, replace, Row, TextField, useListFocus } from './Fields'
 import { ExternalLink } from './OfficialGuidance'
-
-const ZH = 'zh-Hant-TW'
+import { LocationPanel, NearbyList, useLocation, type LocationControl } from './NearbySort'
+import { NO_TOWN, SelectField, ZH } from './SelectField'
 
 /** 場所的名稱、地址與適用災害。勾選清單與已選清單共用，兩邊看到的內容才會一致。 */
 function ShelterText({ s }: { s: OfficialShelter }) {
@@ -47,32 +52,7 @@ function ShelterText({ s }: { s: OfficialShelter }) {
   )
 }
 
-function SelectField(props: {
-  label: string
-  value: string
-  onChange: (v: string) => void
-  options: { value: string; label: string; zh?: boolean }[]
-  disabled?: boolean
-}) {
-  const id = useId()
-  return (
-    <div className="field-block">
-      <label htmlFor={id}>{props.label}</label>
-      <select id={id} value={props.value} disabled={props.disabled} onChange={(e) => props.onChange(e.target.value)}>
-        {props.options.map((o) => (
-          <option key={o.value} value={o.value} lang={o.zh ? ZH : undefined}>
-            {o.label}
-          </option>
-        ))}
-      </select>
-    </div>
-  )
-}
-
-/** select 的空值代表尚未選擇，所以官方沒註明的鄉鎮市區另用一個值 */
-const NO_TOWN = '-'
-
-function Picker({ list, data, update }: { list: ShelterData } & Pick<EditorProps, 'data' | 'update'>) {
+function Picker({ list, data, update, location }: { list: ShelterData; location: LocationControl } & Pick<EditorProps, 'data' | 'update'>) {
   const [county, setCounty] = useState('')
   const [town, setTown] = useState('')
   const [hazard, setHazard] = useState<Hazard | ''>('')
@@ -92,11 +72,52 @@ function Picker({ list, data, update }: { list: ShelterData } & Pick<EditorProps
       return { ...d, shelters: [...others, { ...s, id: newId(), downloadedOn: list.downloadedOn }] }
     })
 
-  return (
+  const located = useMemo(() => locatedShelters(list), [list])
+  const nearby = useMemo(() => (hazard ? located.filter((x) => x.item.hazards.includes(hazard)) : located), [located, hazard])
+  const intro = (
     <>
       {getLang() !== 'zh' && (
         <p className="hint">{t('地名、場所名稱與地址以官方中文顯示，可以對照門牌或信件上的地址。')}</p>
       )}
+      <LocationPanel location={location} />
+    </>
+  )
+  const hazardField = (
+    <SelectField
+      label={t('災害類別')}
+      value={hazard}
+      options={[{ value: '', label: t('全部') }, ...HAZARDS.map((h) => ({ value: h, label: t(h) }))]}
+      onChange={(h) => setHazard(h as Hazard | '')}
+    />
+  )
+
+  if (location.state.kind === 'ready') {
+    return (
+      <>
+        {intro}
+        <div className="shelter-filters">{hazardField}</div>
+        {hazard && <p className="hint">{t('官方資料未註明災害類別的場所，選「全部」才會列出。')}</p>}
+        {full && <p className="field-warning">{t('已達 {0} 筆上限。', COUNT_LIMITS.shelters)}</p>}
+        <NearbyList
+          key={hazard}
+          at={location.state.at}
+          items={nearby}
+          unlocated={list.count - located.length}
+          testId="shelter-nearby"
+          itemKey={shelterKey}
+          picked={picked}
+          full={full}
+          onToggle={toggle}
+        >
+          {(s) => <ShelterText s={s} />}
+        </NearbyList>
+      </>
+    )
+  }
+
+  return (
+    <>
+      {intro}
       <div className="shelter-filters">
         <SelectField
           label={t('縣市')}
@@ -119,12 +140,7 @@ function Picker({ list, data, update }: { list: ShelterData } & Pick<EditorProps
           ]}
           onChange={setTown}
         />
-        <SelectField
-          label={t('災害類別')}
-          value={hazard}
-          options={[{ value: '', label: t('全部') }, ...HAZARDS.map((h) => ({ value: h, label: t(h) }))]}
-          onChange={(h) => setHazard(h as Hazard | '')}
-        />
+        {hazardField}
       </div>
       <div role="status">
         {town && <p>{t('共 {0} 處，同村里的排在一起。順序不代表遠近或安全程度，也不代表現在有開放。', shown.length)}</p>}
@@ -156,7 +172,9 @@ function Picker({ list, data, update }: { list: ShelterData } & Pick<EditorProps
 
 type LoadState = { kind: 'closed' } | { kind: 'loading' } | { kind: 'failed' } | { kind: 'open'; list: ShelterData }
 
-function OfficialShelters({ data, update, announce }: EditorProps) {
+type SectionProps = EditorProps & { location: LocationControl }
+
+function OfficialShelters({ data, update, announce, location }: SectionProps) {
   const focus = useListFocus()
   const [state, setState] = useState<LoadState>({ kind: 'closed' })
   const title = useId()
@@ -227,7 +245,7 @@ function OfficialShelters({ data, update, announce }: EditorProps) {
           )}
         </p>
       )}
-      {state.kind === 'open' && <Picker list={state.list} data={data} update={update} />}
+      {state.kind === 'open' && <Picker list={state.list} data={data} update={update} location={location} />}
       {source && (
         <p className="hint">
           {t('資料來源：內政部消防署「避難收容處所點位檔」，{0} 下載，依政府資料開放授權條款第 1 版使用。', source)}{' '}
@@ -238,7 +256,7 @@ function OfficialShelters({ data, update, announce }: EditorProps) {
   )
 }
 
-function AirRaidShelters({ data, update, confirm, announce }: EditorProps) {
+function AirRaidShelters({ data, update, confirm, announce, location }: SectionProps) {
   const focus = useListFocus()
   const title = useId()
   const set = (id: string, patch: Partial<AirRaidShelter>) =>
@@ -256,9 +274,11 @@ function AirRaidShelters({ data, update, confirm, announce }: EditorProps) {
   return (
     <section className="row" aria-labelledby={title}>
       <h4 id={title}>{t('防空避難處所（空襲用）')}</h4>
+      <AirRaidList data={data} update={update} announce={announce} location={location} />
+      <h5>{t('自己查、自己填')}</h5>
       <p className="hint">
         {t(
-          '這一種沒有可以直接挑選的清單。請到警政署網站查詢，再把名稱和地址填回這裡，最多 {0} 處。請填避難處所的地址，不要填你家的住址。',
+          '清單裡找不到，或你的縣市沒有清單時，請到警政署網站查詢，再把名稱和地址填回這裡，最多 {0} 處。請填避難處所的地址，不要填你家的住址。',
           COUNT_LIMITS.airRaidShelters,
         )}
       </p>
@@ -299,16 +319,23 @@ function AirRaidShelters({ data, update, confirm, announce }: EditorProps) {
 
 export function NearbyShelters(props: EditorProps) {
   const { data, update } = props
+  const lang = getLang()
+  const location = useLocation()
+  const cards = useMemo(
+    () => (data.sheltersInCompact && hasShelters(data) ? paginate(buildSections(data, 'compact'), data.title.trim() || t('家庭應變卡')).length : 0),
+    // 語言會影響文字長度，張數要重算
+    [data, lang],
+  )
   return (
     <>
       <h3>{t('我家附近的避難地點（選填）')}</h3>
-      <p className="hint">{t('空襲和地震、水災要去的地方不同，卡片上會分開列。這裡不需要你家的住址，也不會取得你的位置。')}</p>
-      <OfficialShelters {...props} />
-      <AirRaidShelters {...props} />
+      <p className="hint">{t('空襲和地震、水災要去的地方不同，卡片上會分開列。這裡不需要你家的住址；只有你按下「用我現在的位置排序」，才會取得位置。')}</p>
+      <OfficialShelters {...props} location={location} />
+      <AirRaidShelters {...props} location={location} />
       <CheckField
         label={t('把避難地點放進隨身精簡卡')}
         checked={data.sheltersInCompact}
-        hint={t('完整版一定會印。放進小卡會增加張數。')}
+        hint={[t('完整版一定會印。放進小卡會增加張數。'), cards > 0 && t('目前精簡版共 {0} 張小卡。', cards)].filter(Boolean).join(' ')}
         onChange={(sheltersInCompact) => update((d) => ({ ...d, sheltersInCompact }))}
       />
     </>

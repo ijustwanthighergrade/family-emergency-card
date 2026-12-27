@@ -1,5 +1,6 @@
 import { t } from './i18n'
 import {
+  AIR_RAID_BASES,
   APP_ID,
   CARE_FIELDS,
   COUNT_LIMITS,
@@ -86,13 +87,19 @@ function downloadedOn(v: unknown, where: string): string {
   return d
 }
 
-/** 版本 1 沒有避難地點，補上空白內容 */
-const upgradeV1 = (data: unknown): unknown => ({
-  ...obj(data, t('卡片資料')),
-  shelters: [],
-  airRaidShelters: [],
-  sheltersInCompact: false,
-})
+/** 年、年月或完整日期 */
+function partialDate(v: unknown, where: string): string {
+  const full = typeof v === 'string' ? { 4: `${v}-01-01`, 7: `${v}-01`, 10: v }[v.length] : undefined
+  if (typeof v !== 'string' || date(full) === null) throw new Invalid(t('「{0}」的格式不正確。', where))
+  return v
+}
+
+/** 舊版缺少的欄位補上空白內容。索引是檔案的版本。 */
+const MISSING: Record<number, object> = {
+  1: { shelters: [], airRaidPicked: [], airRaidShelters: [], sheltersInCompact: false },
+  2: { airRaidPicked: [] },
+  [SCHEMA_VERSION]: {},
+}
 
 function place(v: unknown, where: string) {
   const o = obj(v, where)
@@ -156,6 +163,28 @@ function readData(v: unknown): CardData {
       hazards: hazards(s.hazards, at),
       downloadedOn: downloadedOn(s.downloadedOn, at),
     })),
+    airRaidPicked: list(o.airRaidPicked, COUNT_LIMITS.airRaidPicked, t('防空避難處所'), (s, at) => {
+      const basis = AIR_RAID_BASES.find((b) => b === s.basis)
+      const { dataset } = s
+      if (!basis || typeof dataset !== 'number' || !Number.isSafeInteger(dataset) || dataset < 1) {
+        throw new Invalid(t('「{0}」的格式不正確。', at))
+      }
+      return {
+        id: id(s.id, at),
+        county: text(s.county, TEXT_LIMITS.area, at),
+        town: text(s.town, TEXT_LIMITS.area, at),
+        village: text(s.village, TEXT_LIMITS.village, at),
+        name: text(s.name, TEXT_LIMITS.shelterName, at),
+        kind: text(s.kind, TEXT_LIMITS.shelterName, at),
+        address: text(s.address, TEXT_LIMITS.shelterAddress, at),
+        note: text(s.note, TEXT_LIMITS.shelterNote, at),
+        agency: text(s.agency, TEXT_LIMITS.agency, at),
+        dataset,
+        date: partialDate(s.date, at),
+        basis,
+        downloadedOn: downloadedOn(s.downloadedOn, at),
+      }
+    }),
     airRaidShelters: list(o.airRaidShelters, COUNT_LIMITS.airRaidShelters, t('防空避難處所'), (s, at) => ({
       id: id(s.id, at),
       name: text(s.name, TEXT_LIMITS.shelterName, at),
@@ -179,7 +208,8 @@ export function parseBackup(raw: string): ParseResult {
   try {
     const o = obj(root, t('備份檔'))
     if (o.app !== APP_ID) return { ok: false, error: t('這不是「家庭應變卡」的備份檔。') }
-    if (o.schemaVersion !== 1 && o.schemaVersion !== SCHEMA_VERSION) {
+    const missing = typeof o.schemaVersion === 'number' ? MISSING[o.schemaVersion] : undefined
+    if (!missing) {
       return {
         ok: false,
         error: t(
@@ -189,7 +219,7 @@ export function parseBackup(raw: string): ParseResult {
         ),
       }
     }
-    return { ok: true, data: readData(o.schemaVersion === 1 ? upgradeV1(o.data) : o.data) }
+    return { ok: true, data: readData({ ...obj(o.data, t('卡片資料')), ...missing }) }
   } catch (e) {
     if (e instanceof Invalid) return { ok: false, error: t('備份檔內容有誤：{0}', e.message) }
     throw e
