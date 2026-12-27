@@ -252,6 +252,12 @@ export function App() {
             <span className="bar">｜</span>
             <span className="sub">{t('家庭應變卡')}</span>
           </h1>
+          {FEEDBACK_URL && (
+            <a className="feedback" href={FEEDBACK_URL} target="_blank" rel="noopener noreferrer">
+              {t('缺少什麼？填寫意見表單')}
+              <span className="sr-only">{t('（Google 表單，另開新分頁）')}</span>
+            </a>
+          )}
           <div className="prefs">
             <div className="language">
               <label htmlFor="language">
@@ -284,12 +290,6 @@ export function App() {
               ))}
             </div>
           </div>
-          {FEEDBACK_URL && (
-            <a className="feedback" href={FEEDBACK_URL} target="_blank" rel="noopener noreferrer">
-              {t('缺少什麼？填寫意見表單')}
-              <span className="sr-only">{t('（Google 表單，另開新分頁）')}</span>
-            </a>
-          )}
         </div>
         <p className="lead">{t('先和家人把電話、集合地點和照護需求寫下來，印成卡片帶在身上。先填前三項就夠用。填好後按「預覽、列印與下載」，選好版本再印出來或存檔。')}</p>
         <p className="save-line" data-testid="save-line">

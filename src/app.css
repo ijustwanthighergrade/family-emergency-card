@@ -275,6 +275,7 @@ a {
   padding: 1.25rem 0 0.5rem;
 }
 .title-row h1 {
+  margin-right: auto;
   margin-top: 0.25rem;
 }
 .feedback {
@@ -287,14 +288,14 @@ a {
   padding: 0.5rem 1rem;
   text-decoration: none;
 }
-/* 語言與文字大小放在標題旁；放不下就移到標題下一行，按鈕不縮小 */
+/* 語言與文字大小放在標題列最右邊；放不下就移到下一行，按鈕不縮小 */
 .prefs {
   align-items: center;
   display: flex;
-  flex: 0 1 19rem;
+  flex: 0 1 19.5rem;
   flex-wrap: wrap;
   gap: 0.25rem 0.75rem;
-  margin: 0.25rem auto 0.25rem 0;
+  margin: 0.25rem 0 0.25rem auto;
 }
 .language {
   align-items: center;
