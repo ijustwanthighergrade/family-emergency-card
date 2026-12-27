@@ -1,9 +1,10 @@
 import { readFile } from 'node:fs/promises'
 import { expect, test, type Page } from '@playwright/test'
 import { serializeBackup } from '../src/backup'
+import { GUIDANCE, MND_POLICY } from '../src/guidance'
 import { LANGS } from '../src/i18n'
 import { createEmptyData, newChecklistItem, newContact } from '../src/model'
-import { fictional, withShelters } from '../tests/fixtures'
+import { fictional, withAirRaid, withShelters } from '../tests/fixtures'
 
 const KEY = 'family-emergency-card:draft'
 const EVIL = `<script>window.pwned=1</script><img src=x onerror="window.pwned=1">"'&`
@@ -733,19 +734,39 @@ test('在其他步驟時保存失敗，也看得到提醒並可前往處理', as
   await expect(page.getByRole('alert')).toContainText('匯出備份檔')
 })
 
+/** 同一個步驟裡，每個來源網址與提醒最多一次；查詢用的按鈕是功能，另外計算 */
+async function noRepeats(page: Page) {
+  const urls = await page.locator('.panel a:not(.link-button)').evaluateAll((all) => all.map((a) => (a as HTMLAnchorElement).href))
+  expect(urls.filter((u, i) => urls.indexOf(u) !== i)).toEqual([])
+  const tools = await page.locator('.panel a.link-button').evaluateAll((all) => all.map((a) => (a as HTMLAnchorElement).href))
+  expect(tools.filter((u, i) => tools.indexOf(u) !== i)).toEqual([])
+  const text = (await page.locator('.panel').textContent())!
+  for (const x of ['未經官方認可', '不是官方分類', '以政府當時公告為準', '座標可能有誤，前往前請核對地址', '7438', '73242', '距離是直線距離']) expect(text.split(x).length - 1, x).toBeLessThanOrEqual(1)
+}
+
 test('官方建議：每一步都有內容、出處與查核日期，且不會印在卡片上', async ({ page }) => {
   for (let n = 1; n <= 6; n++) {
     await go(page, n)
-    const box = page.getByRole('complementary', { name: '官方怎麼建議' })
-    await box.locator('summary').click()
-    await expect(box).toContainText(/\d{4}-\d{2}-\d{2} 查核/)
+    const guidance = page.getByRole('complementary', { name: '官方怎麼建議' })
+    await expect(guidance).toContainText(/出處：.*(署|部)/)
+    // 詳細出處在該步驟最下方唯一的框；頁內連結會展開它並移動焦點
+    const box = page.getByTestId('sources')
+    await expect(box).toHaveCount(1)
+    await expect(box).not.toHaveAttribute('open')
+    expect(await box.evaluate((e) => e.parentElement!.lastElementChild === e)).toBe(true)
+    await guidance.getByRole('button', { name: '看資料來源與授權' }).click()
+    await expect(box).toHaveAttribute('open')
+    await expect(box.locator('summary').first()).toBeFocused()
+    await expect(box).toContainText(/查核日期：\d{4}-\d{2}-\d{2}/)
+    for (const x of GUIDANCE[n - 1].sources) await expect(box.locator(`a[href="${x.url}"]`)).toHaveCount(1)
+    await noRepeats(page)
     for (const a of await box.getByRole('link').all()) {
       expect(new URL((await a.getAttribute('href'))!).hostname).toMatch(/\.(gov|edu)\.tw$/)
       expect(await a.getAttribute('rel')).toContain('noreferrer')
     }
   }
   await go(page, 3)
-  await expect(page.getByRole('link', { name: /空襲用/ })).toHaveAttribute('href', 'https://adr.npa.gov.tw/')
+  await expect(page.getByRole('link', { name: /^查防空避難處所（空襲用）/ })).toHaveAttribute('href', 'https://adr.npa.gov.tw/')
   await page.emulateMedia({ media: 'print' })
   await expect(page.locator('.guidance')).toBeHidden()
   await expect(card(page)).not.toContainText('官方怎麼建議')
@@ -1004,7 +1025,7 @@ test('防空清單：大型行政區分批顯示、可篩選，勾選後標明�
   await openAirRaid(page, '臺北市', '大安區')
   expect(loaded).toHaveLength(1)
   await expect(airList(page)).toHaveCount(30)
-  await expect(page.getByTestId('air-raid-source')).toContainText(/臺北市政府警察局.*資料日期：\d{4}.*下載，資料集編號 151681/s)
+  await expect(page.getByTestId('air-raid-source')).toContainText(/臺北市政府警察局.*資料日期：\d{4}/s)
   await air(page).getByRole('button', { name: '再顯示 30 處' }).click()
   await expect(airList(page)).toHaveCount(60)
   await expect(airList(page).nth(30).getByRole('checkbox')).toBeFocused()
@@ -1053,7 +1074,8 @@ test('防空清單：沒有清單、資料較舊、日期不明、不對外開�
   await page.context().grantPermissions(['geolocation'])
   await page.context().setGeolocation({ latitude: 25.0478, longitude: 121.517, accuracy: 20 })
   await air(page).getByRole('button', { name: '用我現在的位置排序' }).click()
-  await expect(air(page).getByText('官方座標可能有誤，請核對地址。')).toBeVisible()
+  await expect(page.getByText('座標可能有誤，前往前請核對地址。')).toBeVisible()
+  await noRepeats(page)
   await air(page).getByRole('button', { name: '再顯示 20 處' }).click()
   await expect(page.getByTestId('air-raid-nearby').getByRole('listitem').nth(20)).toBeFocused()
   await page.getByRole('radio', { name: '精簡版' }).check()
@@ -1075,13 +1097,13 @@ test('卡片要放什麼：只在預覽裡選，預設與舊備份的選擇不�
   // 填寫畫面只有說明，沒有開關
   await go(page, 2)
   await expect(page.locator('.panel').getByLabel(/放進|放入/)).toHaveCount(0)
-  await expect(page.locator('.panel')).toContainText('精簡版要放哪些聯絡人，請在「預覽、列印與下載」裡選。')
+  await expect(page.locator('.panel')).toContainText('完整版會印出所有聯絡人。精簡版目前放 1／2 位')
   await go(page, 3)
   await expect(page.locator('.panel').getByLabel(/放進|放入/)).toHaveCount(0)
-  await expect(page.locator('.panel')).toContainText('避難地點會印在完整版，預設不會印在精簡版。')
+  await expect(page.locator('.panel')).toContainText('避難地點目前會印在完整版，不會印在精簡版。')
   await go(page, 4)
   await expect(page.locator('.panel').getByLabel(/放進|放入/)).toHaveCount(0)
-  await expect(page.locator('.panel')).toContainText('照護需求預設不會印在卡片上。')
+  await expect(page.locator('.panel')).toContainText('照護需求目前不會印在卡片上。')
 
   await page.getByRole('button', { name: '預覽、列印與下載', exact: true }).click()
   const options = page.getByRole('group', { name: '這張卡片要放什麼' })
@@ -1115,6 +1137,79 @@ test('卡片要放什麼：只在預覽裡選，預設與舊備份的選擇不�
   await expect(options).toBeHidden()
 })
 
+test('填寫畫面照目前設定說明會不會印；同名的聯絡人分得出來 [手機]', async ({ page }) => {
+  const d = withShelters()
+  d.contacts = [
+    { ...newContact(), name: '虛構甲', phone: '0900-000-001' },
+    { ...newContact(), name: '虛構甲', phone: '0900-000-002' },
+    { ...newContact(), name: '虛構乙' },
+    { ...newContact(), name: '虛構乙' },
+  ]
+  d.outOfAreaContactId = null
+  for (const [careInFull, careInCompact, sheltersInCompact, care, shelters] of [
+    [true, false, false, '照護需求目前會印在完整版，不會印在精簡版。', '避難地點目前會印在完整版，不會印在精簡版。'],
+    [false, true, true, '照護需求目前會印在精簡版，不會印在完整版。', '避難地點目前兩個版本都會印。'],
+    [true, true, true, '照護需求目前兩個版本都會印。', '避難地點目前兩個版本都會印。'],
+  ] as const) {
+    await importData(page, serializeBackup({ ...d, careInFull, careInCompact, sheltersInCompact }))
+    await go(page, 4)
+    await expect(page.locator('.panel')).toContainText(care)
+    await expect(page.locator('.panel')).not.toContainText('不會印在卡片上')
+    await go(page, 3)
+    await expect(page.locator('.panel')).toContainText(shelters)
+  }
+  await page.getByRole('button', { name: '預覽、列印與下載', exact: true }).click()
+  await page.getByRole('radio', { name: '精簡版' }).check()
+  const options = page.getByRole('group', { name: '這張卡片要放什麼' })
+  await options.locator('summary').click()
+  for (const x of ['虛構甲（0900-000-001）', '虛構甲（0900-000-002）', '虛構乙（聯絡人 3）', '虛構乙（聯絡人 4）']) await expect(options.getByLabel(x, { exact: true })).toHaveCount(1)
+})
+
+test('來源框：清單沒打開也列出已選場所的來源；沒有清單的縣市才多一個查詢連結', async ({ page }) => {
+  const d = withAirRaid()
+  d.airRaidPicked = d.airRaidPicked.map((x) => ({ ...x, dataset: 151681 }))
+  await importData(page, serializeBackup(d))
+  await go(page, 3)
+  await expect(page.getByTestId('picked-air-raid')).toContainText('2022（較舊，請再確認）')
+  const box = page.getByTestId('sources')
+  await box.locator('summary').first().click()
+  await expect(box.getByRole('link', { name: /^資料集編號 151681/ })).toHaveCount(1)
+  await expect(box).toContainText('虛構縣警察局')
+  await expect(box).toContainText('資料名稱：打開清單後會顯示')
+  await expect(box.getByRole('link', { name: /^資料集編號 73242/ })).toHaveCount(1)
+  await expect(box).not.toContainText('村里界線')
+  await noRepeats(page)
+  await expect(page.getByRole('link', { name: /到警政署網站查/ })).toHaveCount(0)
+})
+
+test('準備清單：選了新類別沒按移動，編輯完成或換步驟時仍會套用 [手機]', async ({ page }) => {
+  await go(page, 5)
+  const food = group(page, 'food')
+  const care = group(page, 'care')
+  await food.getByRole('button', { name: '新增自訂品項' }).click()
+  await page.keyboard.type('虛構甲物')
+  await food.getByRole('button', { name: '新增自訂品項' }).click()
+  await page.keyboard.type('虛構乙物')
+  // 只用鍵盤瀏覽選單，品項不會跳走
+  await food.getByLabel('項目 1 的類別').focus()
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('ArrowDown')
+  await expect(food.locator('.custom')).toHaveCount(2)
+  await food.getByLabel('項目 1 的類別').selectOption('care')
+  await food.getByRole('button', { name: '編輯完成' }).click()
+  await expect(food.getByRole('button', { name: '編輯清單' })).toBeFocused()
+  await expect(page.getByRole('status').filter({ hasText: '已把虛構甲物移到「依家人需求準備」' })).toHaveCount(1)
+  await expect(care.locator('summary')).toContainText('已準備 0／1')
+  await expect(food.locator('summary')).toContainText('已準備 0／4')
+
+  await food.getByRole('button', { name: '編輯清單' }).click()
+  await food.getByLabel('項目 1 的類別').selectOption('care')
+  await go(page, 1)
+  await go(page, 5)
+  await expect(care.locator('summary')).toContainText('已準備 0／2')
+  await expect(food.locator('summary')).toContainText('已準備 0／3')
+})
+
 test('官方資料的問題：逐筆標示查到的事實，說明可收合，卡片只印地區不一致 [手機]', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 800 })
   await openList(page, '高雄市', '林園區')
@@ -1136,18 +1231,19 @@ test('官方資料的問題：逐筆標示查到的事實，說明可收合，�
   await expect(item('空軍第737戰術戰鬥機聯隊')).toContainText('營區位置恕不敘明')
   await expect(item('空軍第737戰術戰鬥機聯隊')).not.toContainText('座標')
 
-  const about = page.getByTestId('open-data')
+  const about = page.getByTestId('sources')
   await expect(about).toHaveCount(1)
-  await expect(about.getByText('（資料集編號 7438）')).toBeHidden()
-  await about.locator('summary').focus()
+  await expect(about.getByRole('link', { name: /^資料集編號 7438/ })).toBeHidden()
+  await about.locator('summary').first().focus()
   await page.keyboard.press('Enter')
-  await expect(about.getByText('（資料集編號 7438）')).toBeVisible()
+  await expect(about.getByRole('link', { name: /^資料集編號 7438/ })).toBeVisible()
+  await noRepeats(page)
   await expect(about).toContainText(/資料名稱：避難收容處所點位檔來源機關：內政部消防署官方頁面：資料集編號 73242.*資料日期：不知道下載日期：\d{4}-\d{2}-\d{2}/)
   await expect(about).toContainText('村里界圖(TWD97經緯度)')
   await expect(about).toContainText('也未經官方認可')
   await expect(about).toContainText(/檢查日期：\d{4}-\d{2}-\d{2}。這份清單共 \d+ 筆/)
   await expect(about).toContainText('沒有被標示的，也不代表資料正確')
-  expect((await about.locator('summary').boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  expect((await about.locator('summary').first().boundingBox())!.height).toBeGreaterThanOrEqual(44)
   for (const width of [320, 375]) {
     await page.setViewportSize({ width, height: 800 })
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
@@ -1166,7 +1262,7 @@ test('公開資料說明：防空清單只列目前縣市，可展開看全部�
   await page.setViewportSize({ width: 320, height: 800 })
   await go(page, 3)
   await page.getByTestId('air-raid-open').click()
-  const box = page.getByTestId('open-data')
+  const box = page.getByTestId('sources')
   await expect(box).toHaveCount(1)
   await expect(box).not.toHaveAttribute('open')
   const summary = box.locator('summary').first()
@@ -1177,14 +1273,16 @@ test('公開資料說明：防空清單只列目前縣市，可展開看全部�
   // 換縣市不會把說明收起來
   await expect(box.getByRole('link', { name: /^資料集編號 151681/ }).first()).toBeVisible()
   await expect(box.getByRole('link', { name: /^資料集編號 151751/ })).toBeHidden()
-  await box.getByText('看全部縣市的來源（20 個）').click()
+  await box.getByText('看其他縣市的來源（19 個）').click()
+  await noRepeats(page)
   await expect(box.getByRole('link', { name: /^資料集編號 151751/ })).toBeVisible()
   await expect(box.getByText('高雄市111年防空疏散避難設施')).toBeVisible()
   for (const s of await box.locator('summary').all()) expect((await s.boundingBox())!.height).toBeGreaterThanOrEqual(44)
   const links = await box.getByRole('link').evaluateAll((all) => all.map((a) => [(a as HTMLAnchorElement).href, (a as HTMLAnchorElement).rel, a.getBoundingClientRect().height] as const))
-  expect(links.length).toBeGreaterThan(21)
+  // 20 個縣市、村里界線、授權，加上這一步官方建議的來源與授權
+  expect(links).toHaveLength(20 + 2 + GUIDANCE[2].sources.length + 1)
   for (const [href, rel, height] of links) {
-    expect(href).toMatch(/^https:\/\/data\.gov\.tw\/(dataset\/\d+|license)$/)
+    if (![...GUIDANCE[2].sources, MND_POLICY].some((x) => x.url === href)) expect(href).toMatch(/^https:\/\/data\.gov\.tw\/(dataset\/\d+|license)$/)
     expect(rel).toBe('noopener noreferrer')
     expect(height).toBeGreaterThanOrEqual(44)
   }
@@ -1192,10 +1290,12 @@ test('公開資料說明：防空清單只列目前縣市，可展開看全部�
 
   await go(page, 5)
   await expect(box).toHaveCount(1)
-  await expect(box.getByText('來源是網頁內容，沒有資料集編號。')).toBeHidden()
+  await expect(box.getByText('官方建議來自網頁，沒有資料集編號，也不知道資料日期。')).toBeHidden()
   await summary.click()
+  await noRepeats(page)
   await expect(box.getByRole('link', { name: /緊急避難包/ })).toBeVisible()
-  await expect(box.getByRole('link', { name: /政府資料開放授權條款/ })).toHaveAttribute('href', 'https://prepare.mnd.gov.tw/policies')
+  await expect(box).toContainText('政府資料開放授權條款第 1 版')
+  await expect(box.getByRole('link', { name: /國防部網站的授權說明/ })).toHaveAttribute('href', 'https://prepare.mnd.gov.tw/policies')
 })
 
 test('防空清單：載入失敗可重試', async ({ page }, info) => {
@@ -1252,7 +1352,11 @@ test('依位置排序：按了才定位，跨縣市由近到遠，座標不留�
   await expect(air(page).getByText(/官方沒有提供座標的有 \d+ 筆/)).toBeVisible()
   await expect(air(page).getByText(/官方座標可能有誤的有 \d+ 筆/)).toBeVisible()
   await expect(page.getByText(/官方不公開位置的有 1 筆/)).toBeVisible()
-  await expect(air(page).getByText('不是步行距離，也不代表能走到、安全或有開放')).toBeVisible()
+  await expect(page.getByText('不是步行距離，也不代表能走到、安全或有開放')).toBeVisible()
+  // 兩份清單都打開、混合各縣市時：每筆看得出縣市、日期與較舊，機關與編號只在來源框
+  await noRepeats(page)
+  for (const x of await near.allInnerTexts()) expect(x).toMatch(/[縣市]、資料日期：.*\d{4}/)
+  await expect(page.getByTestId('air-raid-nearby')).not.toContainText(/下載|資料集編號|來源機關/)
   for (let i = 0; i < 4; i++) await air(page).getByRole('button', { name: '再顯示 20 處' }).click()
   await expect(near).toHaveCount(100)
   const texts = await near.allInnerTexts()
@@ -1336,7 +1440,7 @@ for (const width of [320, 375, 1280]) {
 
 test('防空避難處所：連到警政署、最多 3 處、標明不是官方確認', async ({ page }) => {
   await go(page, 3)
-  const link = page.getByRole('link', { name: /到警政署網站查防空避難處所/ })
+  const link = page.getByRole('link', { name: /^查防空避難處所（空襲用）/ })
   await expect(link).toHaveAttribute('href', 'https://adr.npa.gov.tw/')
   await expect(link).toHaveAttribute('rel', 'noopener noreferrer')
   const add = page.getByRole('button', { name: '新增防空避難處所' })

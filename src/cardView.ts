@@ -1,4 +1,4 @@
-import { dateText, isOld } from './airRaid'
+import { dateText, isOld, type OfficialAirRaid } from './airRaid'
 import { getLang, t } from './i18n'
 import { airRaidHasContent, CARE_FIELDS, careHasContent, contactHasContent, memberLabel, memberText, type CardData } from './model'
 import { byCategory, CATEGORIES, checklistText } from './checklist'
@@ -17,6 +17,8 @@ export interface Field {
   checked?: boolean
   /** 官方中文原文：介面是其他語言時，仍標明這段是中文 */
   zh?: boolean
+  /** 說明文字，裡面可能夾著中文的機關名稱 */
+  note?: boolean
 }
 
 export interface Entry {
@@ -55,7 +57,7 @@ function withNote(section: Section, note: string, compact: boolean): Section {
   if (!section.entries.length) return { ...section, entries: orMissing([]) }
   if (!compact) return { ...section, note }
   const last = section.entries[section.entries.length - 1]
-  return { ...section, entries: [...section.entries.slice(0, -1), { ...last, fields: [...last.fields, { value: note }] }] }
+  return { ...section, entries: [...section.entries.slice(0, -1), { ...last, fields: [...last.fields, { value: note, note: true }] }] }
 }
 
 /** 清單所列地區和地址不同時兩個都印，並請使用者確認。座標不印在卡片上，所以座標的問題也不印。 */
@@ -112,7 +114,12 @@ export function buildSections(data: CardData, variant: Variant): Section[] {
   // 分開列：家人約定的集合地點、防空避難處所（官方清單與自填再分開）、官方清單的收容處所
   const always = t('場所不一定開放，以政府當時公告為準。')
   const airRaid = data.airRaidShelters.filter(airRaidHasContent)
-  const dates = [...new Set(data.shelters.map((s) => s.downloadedOn))].sort().join(t('、'))
+  const shelterDownloads = [...new Set(data.shelters.map((s) => s.downloadedOn))].sort()
+  const dates = shelterDownloads.join(t('、'))
+  const sourceDate = (s: OfficialAirRaid) => (isOld(s) ? t('{0}（較舊，請再確認）', dateText(s)) : dateText(s))
+  const agencies = [...new Set(data.airRaidPicked.map((s) => s.agency))]
+  const datesOf = (agency: string) => [...new Set(data.airRaidPicked.filter((s) => s.agency === agency).map(sourceDate))]
+  const downloads = [...new Set(data.airRaidPicked.map((s) => s.downloadedOn))].sort()
   const official: Section = {
     title: t('防空避難處所（空襲用，官方清單）'),
     entries: data.airRaidPicked.map((s) => ({
@@ -123,19 +130,26 @@ export function buildSections(data: CardData, variant: Variant): Section[] {
         s.address ? field(t('地址'), fullAddress(s), { zh: true }) : { label: t('地址'), value: t('官方資料沒有地址'), missing: true },
         ...areaFields(s),
         ...(s.note ? [field(t('官方備註'), s.note, { zh: true })] : []),
-        field(t('來源機關'), s.agency, { zh: true }),
-        { label: t('資料日期'), value: isOld(s) ? t('{0}（較舊，請再確認）', dateText(s)) : dateText(s) },
+        // 機關寫在說明裡一次；分不出是哪個機關或哪一天的才逐處標示
+        ...(!s.address && agencies.length > 1 ? [field(t('來源機關'), s.agency, { zh: true })] : []),
+        ...(datesOf(s.agency).length > 1 ? [{ label: t('資料日期'), value: sourceDate(s) }] : []),
+        ...(downloads.length > 1 ? [{ label: t('下載日期'), value: s.downloadedOn }] : []),
       ],
     })),
   }
-  const airRaidDates = [...new Set(data.airRaidPicked.map((s) => s.downloadedOn))].sort().join(t('、'))
   const shelterSections: Section[] = [
     ...(official.entries.length
       ? [
           withNote(
             official,
             sentences(
-              t('{0} 從政府資料開放平臺下載。', airRaidDates),
+              t(
+                '來源機關：{0}。',
+                agencies
+                  .map((a) => (datesOf(a).length > 1 ? a : a + t('（{0}）', t('{0}：', t('資料日期')) + datesOf(a)[0])))
+                  .join(t('、')),
+              ),
+              t('{0} 從政府資料開放平臺下載。', downloads.join(t('、'))),
               ...(!compact && data.airRaidPicked.some((s) => hasMissingChar({ ...s, name: s.name + s.kind }))
                 ? [t('名稱或地址裡的「?」是官方資料原本就缺少的字。')]
                 : []),
@@ -163,6 +177,7 @@ export function buildSections(data: CardData, variant: Variant): Section[] {
             s.address ? field(t('地址'), fullAddress(s), { zh: true }) : { label: t('地址'), value: t('官方資料沒有地址'), missing: true },
             ...areaFields(s),
             { label: t('適用災害'), value: s.hazards.map((h) => t(h)).join(t('、')) || t('官方資料未註明') },
+            ...(shelterDownloads.length > 1 ? [{ label: t('下載日期'), value: s.downloadedOn }] : []),
           ],
         })),
       },

@@ -75,14 +75,36 @@ describe('避難地點', () => {
   it('防空避難處所：官方勾選與自填分開列，各自標明來源', () => {
     const s = buildSections(withAirRaid(), 'full')
     const official = get(s, '防空避難處所（空襲用，官方清單）')
-    expect(official.entries[0].fields.map((f) => f.value)).toEqual(['虛構大廈', '虛構住宅', '虛構縣虛構鎮虛構里 虛構路3號', '虛構縣警察局', '2026-12-01'])
+    expect(official.entries[0].fields.map((f) => f.value)).toEqual(['虛構大廈', '虛構住宅', '虛構縣虛構鎮虛構里 虛構路3號', '2026-12-01'])
     // 沒有名稱就列類別，不編名稱；較舊與不開放都看得出來
-    expect(official.entries[1].fields.map((f) => f.value)).toEqual(['虛構工廠', '虛構縣虛構鎮虛構里 虛構路4號', '不對外開放', '虛構縣警察局', '2022（較舊，請再確認）'])
+    expect(official.entries[1].fields.map((f) => f.value)).toEqual(['虛構工廠', '虛構縣虛構鎮虛構里 虛構路4號', '不對外開放', '2022（較舊，請再確認）'])
+    // 同一機關只寫一次；日期不同，所以逐處標示
+    expect(all(official).split('虛構縣警察局').length).toBe(2)
+    expect(official.note).toMatch(/^來源機關：虛構縣警察局。/)
     expect(official.note).toMatch(/2026-12-27 從政府資料開放平臺下載.*以政府當時公告為準/)
     expect(all(official)).not.toMatch(/虛構大樓地下室|虛構國小/)
     expect(all(get(s, AIR))).not.toMatch(/虛構大廈|虛構工廠|警察局/)
     const none = buildSections({ ...withAirRaid(), airRaidShelters: [] }, 'full')
     expect(get(none, AIR)).toBeUndefined()
+  })
+  it('同一來源只寫一次；機關、資料日期或下載日期不同時分得出來', () => {
+    const d = { ...withAirRaid(), sheltersInCompact: true }
+    const [a] = d.airRaidPicked
+    d.airRaidPicked = [a, { ...a, id: 'b', name: '虛構二館' }, { ...a, id: 'c', name: '虛構三館', agency: '假想市警察局', county: '假想市', date: '2022', address: '', downloadedOn: '2026-01-02' }]
+    d.shelters = [d.shelters[0], { ...d.shelters[0], id: 'x', name: '虛構二小', downloadedOn: '2026-01-02' }]
+    for (const v of ['full', 'compact'] as const) {
+      const s = buildSections(d, v)
+      const official = get(s, '防空避難處所（空襲用，官方清單）')
+      expect(all(official)).toContain('來源機關：虛構縣警察局（資料日期：2026-12-01）、假想市警察局（資料日期：2022（較舊，請再確認））。')
+      expect(all(official).split('虛構縣警察局').length).toBe(2)
+      const labels = (i: number) => official.entries[i].fields.map((f) => f.label && `${f.label}：${f.value}`)
+      expect(labels(0)).not.toContain('資料日期：2026-12-01')
+      expect(labels(0)).toContain('下載日期：2026-12-27')
+      expect(labels(2)).toEqual(expect.arrayContaining(['來源機關：假想市警察局', '下載日期：2026-01-02']))
+      const shelters = get(s, OFFICIAL)
+      expect(shelters.entries.map((e) => e.fields.find((f) => f.label === '下載日期')?.value)).toEqual(['2026-12-27', '2026-01-02'])
+      expect(all(shelters).split('消防署').length).toBe(2)
+    }
   })
   it('清單所列地區和地址不同時兩個都印，地址不接上錯的地區', () => {
     const d = withShelters()

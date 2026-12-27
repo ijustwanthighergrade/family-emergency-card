@@ -12,15 +12,16 @@ import {
   type AirRaidData,
   type OfficialAirRaid,
 } from '../airRaid'
-import { getLang, t } from '../i18n'
+import { t } from '../i18n'
 import { COUNT_LIMITS, newId } from '../model'
-import { fullAddress, hasMissingChar, own } from '../shelters'
+import { AIR_RAID_LOOKUP, fullAddress, hasMissingChar, own } from '../shelters'
 import type { Issue } from '../nearby'
 import type { EditorProps } from './Editor'
 import { TextField, useListFocus } from './Fields'
 import { focusItem, LocationPanel, NearbyList, type LocationControl } from './NearbySort'
 import { NO_TOWN, SelectField, ZH } from './SelectField'
-import { AirRaidOpenData } from './OpenData'
+import { ExternalLink } from './OfficialGuidance'
+import type { useShelterLists } from './NearbyShelters'
 import { AreaIssue, PointIssue } from './SourceIssues'
 
 /** 一個鄉鎮市區可能有數千處，一次只畫這麼多，手機才不會卡住 */
@@ -57,7 +58,7 @@ function AirRaidText({ s, issue }: { s: OfficialAirRaid; issue?: Issue | null })
   )
 }
 
-/** 來源機關與資料日期。日期不明或較舊時要看得出來。 */
+/** 單一縣市清單上方的來源機關與資料日期。日期不明或較舊時要看得出來。 */
 function Source({ s }: { s: Pick<OfficialAirRaid, 'agency' | 'dataset' | 'date' | 'basis' | 'downloadedOn'> }) {
   return (
     <>
@@ -69,9 +70,20 @@ function Source({ s }: { s: Pick<OfficialAirRaid, 'agency' | 'dataset' | 'date' 
         {t('{0}：', t('資料日期'))}
         {dateText(s)}
       </span>
-      <span className="small">{t('{0} 下載，資料集編號 {1}', s.downloadedOn, s.dataset)}</span>
       {isOld(s) && <span className="small field-warning">{t('注意：這份資料較舊，場所可能已經改變，請到警政署網站再確認。')}</span>}
     </>
+  )
+}
+
+/** 混合各縣市的清單裡，每一筆只留縣市與資料日期；較舊時要看得出來 */
+function ItemSource({ s }: { s: OfficialAirRaid }) {
+  return (
+    <span className={isOld(s) ? 'small field-warning' : 'small'}>
+      <span lang={ZH}>{s.county}</span>
+      {t('、')}
+      {t('{0}：', t('資料日期'))}
+      {isOld(s) ? t('{0}（較舊，請再確認）', dateText(s)) : dateText(s)}
+    </span>
   )
 }
 
@@ -87,8 +99,14 @@ function NoCoordinates({ list }: { list: AirRaidData }) {
   )
 }
 
-function Picker({ list, data, update, location }: { list: AirRaidData; location: LocationControl } & Pick<EditorProps, 'data' | 'update'>) {
-  const [county, setCounty] = useState('')
+function Picker({
+  list,
+  data,
+  update,
+  location,
+  county,
+  setCounty,
+}: { list: AirRaidData; location: LocationControl; county: string; setCounty: (c: string) => void } & Pick<EditorProps, 'data' | 'update'>) {
   const [town, setTown] = useState('')
   const [village, setVillage] = useState('')
   const [query, setQuery] = useState('')
@@ -128,17 +146,7 @@ function Picker({ list, data, update, location }: { list: AirRaidData; location:
   }
 
   const located = useMemo(() => locatedAirRaid(list), [list])
-  const intro = (
-    <>
-      <AirRaidOpenData list={list} county={location.state.kind === 'ready' ? '' : county}>
-        <NoCoordinates list={list} />
-      </AirRaidOpenData>
-      {getLang() !== 'zh' && (
-        <p className="hint">{t('地名、場所名稱與地址以官方中文顯示，可以對照門牌或信件上的地址。')}</p>
-      )}
-      <LocationPanel location={location} />
-    </>
-  )
+  const intro = <LocationPanel location={location} />
 
   if (location.state.kind === 'ready') {
     return (
@@ -165,7 +173,7 @@ function Picker({ list, data, update, location }: { list: AirRaidData; location:
           {(s) => (
             <>
               <AirRaidText s={s} />
-              <Source s={s} />
+              <ItemSource s={s} />
             </>
           )}
         </NearbyList>
@@ -246,6 +254,11 @@ function Picker({ list, data, update, location }: { list: AirRaidData; location:
           ))}
         {full && <p className="field-warning">{t('已達 {0} 筆上限。', COUNT_LIMITS.airRaidPicked)}</p>}
       </div>
+      {reason && (
+        <div className="guidance-tools">
+          <ExternalLink s={{ name: '到警政署網站查防空避難處所', url: AIR_RAID_LOOKUP }} className="link-button" />
+        </div>
+      )}
       {town && (source?.hidden ?? 0) > 0 && <p className="hint">{t('官方名稱看起來像個人姓名時，這裡不收錄，只顯示類別或地址。')}</p>}
       {shown.some((s) => hasMissingChar({ ...s, name: s.name + s.kind })) && (
         <p className="hint">{t('名稱或地址裡的「?」是官方資料原本就缺少的字。')}</p>
@@ -281,12 +294,12 @@ function Picker({ list, data, update, location }: { list: AirRaidData; location:
   )
 }
 
-type LoadState = { kind: 'closed' } | { kind: 'loading' } | { kind: 'failed' } | { kind: 'open'; list: AirRaidData }
+export type AirRaidState = { kind: 'closed' } | { kind: 'loading' } | { kind: 'failed' } | { kind: 'open'; list: AirRaidData }
 
 /** 從各縣市官方清單勾選防空避難處所 */
-export function AirRaidList({ data, update, announce, location }: Pick<EditorProps, 'data' | 'update' | 'announce'> & { location: LocationControl }) {
+export function AirRaidList({ data, update, announce, lists }: Pick<EditorProps, 'data' | 'update' | 'announce'> & { lists: ReturnType<typeof useShelterLists> }) {
   const focus = useListFocus()
-  const [state, setState] = useState<LoadState>({ kind: 'closed' })
+  const { airRaid: state, setAirRaid: setState, location, county, setCounty } = lists
   const title = useId()
   const open = () => {
     setState({ kind: 'loading' })
@@ -311,7 +324,7 @@ export function AirRaidList({ data, update, announce, location }: Pick<EditorPro
             <li key={s.id} data-row={s.id} tabIndex={-1} aria-label={airRaidTitle(s)}>
               <AirRaidText s={s} issue={inList.get(s.id)?.issue} />
               <span className="shelter-text">
-                <Source s={s} />
+                <ItemSource s={s} />
               </span>
               {state.kind === 'open' && !inList.get(s.id) && (
                 <p className="field-warning">{t('注意：這一處和目前的官方清單不一致，可能已更新或移除。請刪除後重新挑選。')}</p>
@@ -340,8 +353,10 @@ export function AirRaidList({ data, update, announce, location }: Pick<EditorPro
         aria-expanded={state.kind === 'open'}
         aria-disabled={state.kind === 'loading'}
         onClick={() => {
-          if (state.kind === 'open') setState({ kind: 'closed' })
-          else if (state.kind !== 'loading') open()
+          if (state.kind === 'open') {
+            setState({ kind: 'closed' })
+            setCounty('')
+          } else if (state.kind !== 'loading') open()
         }}
       >
         {state.kind === 'open'
@@ -364,12 +379,7 @@ export function AirRaidList({ data, update, announce, location }: Pick<EditorPro
           )}
         </p>
       )}
-      {state.kind === 'open' && <Picker list={state.list} data={data} update={update} location={location} />}
-      {(state.kind === 'open' || data.airRaidPicked.length > 0) && (
-        <p className="hint">
-          {t('資料來自政府資料開放平臺，依政府資料開放授權條款第 1 版使用。')} {t('場所不一定開放，以政府當時公告為準。')}
-        </p>
-      )}
+      {state.kind === 'open' && <Picker list={state.list} data={data} update={update} location={location} county={county} setCounty={setCounty} />}
     </div>
   )
 }

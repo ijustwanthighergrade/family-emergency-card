@@ -2,9 +2,10 @@ import { useEffect, useId, useRef, type ReactNode } from 'react'
 import { t } from '../i18n'
 import { STEP_TITLES } from '../steps'
 import { OfficialGuidance } from './OfficialGuidance'
+import { SourceBox } from './Sources'
 
 /** 一個步驟的內容。標題可接收焦點，切換步驟後由 App 把焦點移過來。 */
-export function Panel(props: { step: number; intro?: string; children: ReactNode }) {
+export function Panel(props: { step: number; intro?: string; children: ReactNode; /** 官方建議以外的來源 */ sources?: ReactNode }) {
   return (
     <section className="panel" aria-labelledby="step-title">
       <h2 id="step-title" tabIndex={-1}>
@@ -13,6 +14,9 @@ export function Panel(props: { step: number; intro?: string; children: ReactNode
       {props.intro && <p className="intro">{props.intro}</p>}
       <OfficialGuidance step={props.step} />
       {props.children}
+      <SourceBox step={props.step} openData={!!props.sources}>
+        {props.sources}
+      </SourceBox>
     </section>
   )
 }

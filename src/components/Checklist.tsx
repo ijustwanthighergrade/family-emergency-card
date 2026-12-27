@@ -16,7 +16,6 @@ import { t, type Key } from '../i18n'
 import { COUNT_LIMITS, newChecklistItem, newSuggestedItem, TEXT_LIMITS } from '../model'
 import type { EditorProps } from './Editor'
 import { Panel, replace, TextField, useListFocus } from './Fields'
-import { ChecklistOpenData } from './OpenData'
 import { SelectField } from './SelectField'
 
 /** 整格都能點的勾選方塊，文字可換行 */
@@ -39,6 +38,8 @@ function CustomItem(props: {
   item: ChecklistItem
   n: number
   onText: (text: string) => void
+  /** 選單選到的類別，還沒按按鈕 */
+  onChoose: (to: Category) => void
   onMove: (to: Category) => void
   onRemove: (name: string) => void
 }) {
@@ -52,7 +53,11 @@ function CustomItem(props: {
         label={t('項目 {0} 的類別', n)}
         value={to}
         options={CATEGORY_IDS.map((value) => ({ value, label: t(CATEGORIES[value]) }))}
-        onChange={(v) => isCategory(v) && setTo(v)}
+        onChange={(v) => {
+          if (!isCategory(v)) return
+          setTo(v)
+          props.onChoose(v)
+        }}
       />
       <div className="inline">
         {to !== item.category && checklistText(item) && (
@@ -68,13 +73,16 @@ function CustomItem(props: {
   )
 }
 
+type Move = [item: ChecklistItem, to: Category]
+
 interface GroupProps extends Pick<EditorProps, 'data' | 'update' | 'announce'> {
   id: Category
   /** 有內容的品項，建議的在前、自訂的在後 */
   items: ChecklistItem[]
   open: boolean
   onOpen: (open: boolean) => void
-  onMove: (item: ChecklistItem, to: Category) => void
+  /** focus：移動後焦點跟著品項 */
+  onMove: (moves: Move[], focus?: boolean) => void
 }
 
 /** 還能加入的建議品項分三種，各有寫明內容的按鈕，按下前就知道會出現什麼 */
@@ -96,6 +104,21 @@ function Group({ id, items, data, update, announce, open, onOpen, onMove }: Grou
   const [panel, setPanel] = useState<{ mode: 'edit' | Kind; keys: SuggestionKey[] } | null>(null)
   // 這次操作期間拿掉的品項，勾回來時恢復原本的已準備狀態。只在記憶體，收起或離開這一步就清掉
   const removed = useRef(new Map<string, ChecklistItem>())
+  // 選單選了別的類別、但還沒按「移到這一類」的品項。編輯完成或離開這一步時一併套用，不默默遺失
+  const pending = useRef(new Map<string, Category>())
+  const takePending = (): Move[] => {
+    const moves = data.checklist.flatMap((i): Move[] => {
+      const to = pending.current.get(i.id)
+      return to && to !== i.category && checklistText(i) ? [[i, to]] : []
+    })
+    pending.current.clear()
+    return moves
+  }
+  const leave = useRef(() => {})
+  useEffect(() => {
+    leave.current = () => onMove(takePending())
+  })
+  useEffect(() => () => leave.current(), [])
   const chosen = new Set(data.checklist.map((i) => i.key))
   const suggestions = SUGGESTION_KEYS.filter((k) => suggestion(k).category === id)
   const missing = (kind: Kind) => suggestions.filter((k) => !chosen.has(k) && kindOf(k) === kind)
@@ -118,10 +141,12 @@ function Group({ id, items, data, update, announce, open, onOpen, onMove }: Grou
   }
   const close = () => {
     removed.current.clear()
+    const moves = takePending()
     // 沒填文字的不留在清單裡佔名額
     if (editing && blank) update((d) => ({ ...d, checklist: d.checklist.filter((i) => i.category !== id || checklistText(i)) }))
     // 關閉後按鈕會消失時（全部加入，或清單空了），焦點移到新增按鈕
-    if (adding ? !missing(adding).length : !items.length) focus.afterRemove([], '')
+    if (adding ? !missing(adding).length : items.length === moves.length) focus.afterRemove([], '')
+    onMove(moves)
     setPanel(null)
   }
   const choose = (k: SuggestionKey, label: string) => (
@@ -165,7 +190,11 @@ function Group({ id, items, data, update, announce, open, onOpen, onMove }: Grou
                       item={item}
                       n={i + 1}
                       onText={(text) => update((d) => ({ ...d, checklist: replace(d.checklist, item.id, { text }) }))}
-                      onMove={(to) => onMove(item, to)}
+                      onChoose={(to) => pending.current.set(item.id, to)}
+                      onMove={(to) => {
+                        pending.current.delete(item.id)
+                        onMove([[item, to]], true)
+                      }}
                       onRemove={(name) => {
                         focus.afterRemove(custom, item.id)
                         update((d) => ({ ...d, checklist: d.checklist.filter((x) => x.id !== item.id) }))
@@ -249,8 +278,7 @@ export function Checklist({ data, update, announce }: EditorProps) {
     })
   return (
     <Panel step={4} intro={t('用來提醒準備進度，不代表勾滿就能確保安全。需要的數量請依家庭狀況與官方指引決定。')}>
-      <p className="hint">{t('建議品項與數量取自國防部。分類是我們為了好找而整理的，不是官方分類。')}</p>
-      <ChecklistOpenData />
+      <p className="hint">{t('分類是我們為了好找而整理的，不是官方分類。')}</p>
       <div className="inline">
         <button type="button" onClick={() => setOpen(new Set(CATEGORY_IDS))}>
           {t('全部展開')}
@@ -270,11 +298,12 @@ export function Checklist({ data, update, announce }: EditorProps) {
             announce={announce}
             open={open.has(id)}
             onOpen={(on) => setOne(id, on)}
-            onMove={(item, to) => {
-              moved.current = item.id
-              setOne(to, true)
-              update((d) => ({ ...d, checklist: replace(d.checklist, item.id, { category: to }) }))
-              announce(t('已把{0}移到「{1}」', checklistText(item), t(CATEGORIES[to])))
+            onMove={(moves, focus) => {
+              if (!moves.length) return
+              if (focus) moved.current = moves[0][0].id
+              for (const [, to] of moves) setOne(to, true)
+              update((d) => ({ ...d, checklist: moves.reduce((all, [item, to]) => replace(all, item.id, { category: to }), d.checklist) }))
+              announce(moves.map(([item, to]) => t('已把{0}移到「{1}」', checklistText(item), t(CATEGORIES[to]))).join(t('、')))
             }}
           />
         ))}

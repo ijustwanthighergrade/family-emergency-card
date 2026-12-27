@@ -22,4 +22,4 @@ export const BOUNDARY_DATASET = BOUNDARIES as Dataset
 export const datasetUrl = (n: number) => `https://data.gov.tw/dataset/${n}`
 
 /** 以上資料集的更新腳本都會確認授權方式是這一種，不是就中止 */
-export const LICENSE: Source = { name: '政府資料開放授權條款第 1 版', url: 'https://data.gov.tw/license' }
+export const LICENSE: Source = { name: '政府資料開放平臺的授權條款', url: 'https://data.gov.tw/license' }

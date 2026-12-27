@@ -9,7 +9,6 @@ import {
   type AirRaidShelter,
 } from '../model'
 import {
-  AIR_RAID_LOOKUP,
   allShelterPoints,
   fullAddress,
   hasMissingChar,
@@ -23,11 +22,11 @@ import {
   own,
 } from '../shelters'
 import { ISSUES, type Issue } from '../nearby'
-import { AirRaidList } from './AirRaidList'
+import { SHELTER_DATASET } from '../openData'
+import { AirRaidList, type AirRaidState } from './AirRaidList'
 import type { EditorProps } from './Editor'
 import { AddButton, replace, Row, TextField, useListFocus } from './Fields'
-import { ExternalLink } from './OfficialGuidance'
-import { ShelterOpenData } from './OpenData'
+import type { OpenLists } from './Sources'
 import { LocationPanel, NearbyList, useLocation, type LocationControl } from './NearbySort'
 import { NO_TOWN, SelectField, ZH } from './SelectField'
 import { AreaIssue, PointIssue } from './SourceIssues'
@@ -83,14 +82,7 @@ function Picker({ list, data, update, location }: { list: ShelterData; location:
     const issues = Object.fromEntries(ISSUES.map((k) => [k, matched.filter((x) => x.issue === k).length])) as Record<Issue, number>
     return { items: matched.filter((x) => !x.issue), issues }
   }, [everything, hazard])
-  const intro = (
-    <>
-      {getLang() !== 'zh' && (
-        <p className="hint">{t('地名、場所名稱與地址以官方中文顯示，可以對照門牌或信件上的地址。')}</p>
-      )}
-      <LocationPanel location={location} />
-    </>
-  )
+  const intro = <LocationPanel location={location} />
   const hazardField = (
     <SelectField
       label={t('災害類別')}
@@ -181,11 +173,26 @@ function Picker({ list, data, update, location }: { list: ShelterData; location:
 
 type LoadState = { kind: 'closed' } | { kind: 'loading' } | { kind: 'failed' } | { kind: 'open'; list: ShelterData }
 
-type SectionProps = EditorProps & { location: LocationControl }
+/** 兩份清單的載入狀態與目前縣市。放在步驟這一層，步驟最下方的來源框才知道要列什麼。只在記憶體。 */
+export function useShelterLists() {
+  const location = useLocation()
+  const [shelters, setShelters] = useState<LoadState>({ kind: 'closed' })
+  const [airRaid, setAirRaid] = useState<AirRaidState>({ kind: 'closed' })
+  const [county, setCounty] = useState('')
+  const open: OpenLists = {
+    shelters: shelters.kind === 'open' ? shelters.list : undefined,
+    airRaid: airRaid.kind === 'open' ? airRaid.list : undefined,
+    // 依距離排序時不分縣市
+    county: location.state.kind === 'ready' ? '' : county,
+  }
+  return { location, shelters, setShelters, airRaid, setAirRaid, county, setCounty, open }
+}
 
-function OfficialShelters({ data, update, announce, location }: SectionProps) {
+type SectionProps = EditorProps & { lists: ReturnType<typeof useShelterLists> }
+
+function OfficialShelters({ data, update, announce, lists }: SectionProps) {
   const focus = useListFocus()
-  const [state, setState] = useState<LoadState>({ kind: 'closed' })
+  const { shelters: state, setShelters: setState, location } = lists
   const title = useId()
   const open = () => {
     setState({ kind: 'loading' })
@@ -199,13 +206,20 @@ function OfficialShelters({ data, update, announce, location }: SectionProps) {
     () => new Map(state.kind !== 'open' ? [] : data.shelters.map((s) => [s.id, shelterPoints(state.list, s.county, s.town).find((x) => shelterKey(x.item) === shelterKey(s))])),
     [state, data.shelters],
   )
-  const dates = [...new Set(data.shelters.map((s) => s.downloadedOn))].sort()
-  const source = state.kind === 'open' ? state.list.downloadedOn : dates.join(t('、'))
 
   return (
     <section className="row" aria-labelledby={title} ref={focus.ref}>
       <h4 id={title}>{t('避難收容處所（地震、水災等用）')}</h4>
       <p className="hint">{t('從官方清單勾選要印在卡片上的場所，最多 {0} 處。每一處適用的災害不同，請一起確認。', COUNT_LIMITS.shelters)}</p>
+      {(state.kind === 'open' || data.shelters.length > 0) && (
+        <p className="hint" data-testid="shelter-source">
+          {t('{0}：', t('來源機關'))}
+          <span lang={ZH}>{SHELTER_DATASET.agency}</span>
+          {t('、')}
+          {t('{0}：', t('資料日期'))}
+          {t('不知道')}
+        </p>
+      )}
       {data.shelters.length > 0 && (
         <>
           <h5>{t('已選的收容處所')}</h5>
@@ -257,23 +271,12 @@ function OfficialShelters({ data, update, announce, location }: SectionProps) {
           )}
         </p>
       )}
-      {state.kind === 'open' && (
-        <>
-          <ShelterOpenData list={state.list} />
-          <Picker list={state.list} data={data} update={update} location={location} />
-        </>
-      )}
-      {source && (
-        <p className="hint">
-          {t('資料來源：內政部消防署「避難收容處所點位檔」，{0} 下載，依政府資料開放授權條款第 1 版使用。', source)}{' '}
-          {t('場所不一定開放，以政府當時公告為準。')}
-        </p>
-      )}
+      {state.kind === 'open' && <Picker list={state.list} data={data} update={update} location={location} />}
     </section>
   )
 }
 
-function AirRaidShelters({ data, update, confirm, announce, location }: SectionProps) {
+function AirRaidShelters({ data, update, confirm, announce, lists }: SectionProps) {
   const focus = useListFocus()
   const title = useId()
   const set = (id: string, patch: Partial<AirRaidShelter>) =>
@@ -291,17 +294,15 @@ function AirRaidShelters({ data, update, confirm, announce, location }: SectionP
   return (
     <section className="row" aria-labelledby={title}>
       <h4 id={title}>{t('防空避難處所（空襲用）')}</h4>
-      <AirRaidList data={data} update={update} announce={announce} location={location} />
+      <AirRaidList data={data} update={update} announce={announce} lists={lists} />
       <h5>{t('自己查、自己填')}</h5>
       <p className="hint">
         {t(
           '清單裡找不到，或你的縣市沒有清單時，請到警政署網站查詢，再把名稱和地址填回這裡，最多 {0} 處。請填避難處所的地址，不要填你家的住址。',
           COUNT_LIMITS.airRaidShelters,
-        )}
+        )}{' '}
+        {t('查詢按鈕在這一步最上面的「官方怎麼建議」。')}
       </p>
-      <div className="guidance-tools">
-        <ExternalLink s={{ name: '到警政署網站查防空避難處所', url: AIR_RAID_LOOKUP }} className="link-button" />
-      </div>
       <div ref={focus.ref}>
         {data.airRaidShelters.map((a, i) => {
           const legend = t('防空避難處所 {0}', i + 1)
@@ -334,15 +335,25 @@ function AirRaidShelters({ data, update, confirm, announce, location }: SectionP
   )
 }
 
-export function NearbyShelters(props: EditorProps) {
-  const location = useLocation()
+export function NearbyShelters(props: SectionProps) {
   return (
     <>
       <h3>{t('我家附近的避難地點（選填）')}</h3>
       <p className="hint">{t('空襲和地震、水災要去的地方不同，卡片上會分開列。這裡不需要你家的住址；只有你按下「用我現在的位置排序」，才會取得位置。')}</p>
-      <p className="hint">{t('避難地點會印在完整版，預設不會印在精簡版。要放進精簡版，請在「預覽、列印與下載」裡勾選。')}</p>
-      <OfficialShelters {...props} location={location} />
-      <AirRaidShelters {...props} location={location} />
+      <p className="hint">
+        {t(props.data.sheltersInCompact ? '避難地點目前兩個版本都會印。' : '避難地點目前會印在完整版，不會印在精簡版。')}{' '}
+        {t('要改的話，請在「預覽、列印與下載」裡勾選。')}
+      </p>
+      {/* 兩份清單共用的提醒只寫在這裡，不在各清單重複 */}
+      <ul className="notice reminders">
+        <li>{t('場所不一定開放，以政府當時公告為準。')}</li>
+        <li>{t('座標可能有誤，前往前請核對地址。')}</li>
+        <li>{t('距離是直線距離，不是步行距離，也不代表能走到、安全或有開放。')}</li>
+        <li>{t('也可以依直線距離排序。定位的是你現在的位置，不一定是家裡；要找家附近的，請在家裡按。位置只在這台裝置上計算，不上傳、不保存。')}</li>
+        {getLang() !== 'zh' && <li>{t('地名、場所名稱與地址以官方中文顯示，可以對照門牌或信件上的地址。')}</li>}
+      </ul>
+      <OfficialShelters {...props} />
+      <AirRaidShelters {...props} />
     </>
   )
 }

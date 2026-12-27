@@ -27,7 +27,8 @@ import { t } from '../i18n'
 import { Checklist } from './Checklist'
 import type { ConfirmRequest } from './ConfirmDialog'
 import { AddButton, CheckField, Panel, replace, Row, TextField, useListFocus } from './Fields'
-import { NearbyShelters } from './NearbyShelters'
+import { NearbyShelters, useShelterLists } from './NearbyShelters'
+import { ListSources } from './Sources'
 import { SelectField } from './SelectField'
 
 export interface EditorProps {
@@ -160,6 +161,7 @@ function FromMember({ data, contact, onPick }: { data: CardData; contact: string
 
 function Contacts({ data, update, confirm, announce }: EditorProps) {
   const focus = useListFocus()
+  const filled = data.contacts.filter(contactHasContent)
   const set = (id: string, patch: Partial<Contact>) =>
     update((d) => ({ ...d, contacts: replace(d.contacts, id, patch) }))
   const fill = (c: Contact, m: Member) => {
@@ -211,7 +213,10 @@ function Contacts({ data, update, confirm, announce }: EditorProps) {
         {t('住在其他縣市或國外、可以幫家人互相轉達消息的人。請從下面選一位標示。')}{' '}
         {t('同住的家人可能一起受影響，通常不適合。')}
       </p>
-      <p className="hint">{t('完整版會印出所有聯絡人；精簡版要放哪些聯絡人，請在「預覽、列印與下載」裡選。')}</p>
+      <p className="hint">
+        {t('完整版會印出所有聯絡人。精簡版目前放 {0}／{1} 位，新增的預設會放進去。', filled.filter((c) => c.inCompact).length, filled.length)}{' '}
+        {t('要改的話，請在「預覽、列印與下載」裡勾選。')}
+      </p>
       <div ref={focus.ref}>
         {data.contacts.map((c, i) => {
           const legend = t('聯絡人 {0}', i + 1)
@@ -292,9 +297,15 @@ function PlaceFields(props: { legend: string; hint: string; place: Place; onChan
 }
 
 function Meeting({ data, update, confirm, announce }: EditorProps) {
+  const lists = useShelterLists()
   return (
     <Panel
       step={2}
+      sources={
+        (lists.open.shelters || lists.open.airRaid || data.shelters.length > 0 || data.airRaidPicked.length > 0) && (
+          <ListSources lists={lists.open} shelters={data.shelters} airRaidPicked={data.airRaidPicked} />
+        )
+      }
     >
       <p className="notice">
         {t('集合地點與路線請先和家人一起確認、實際走過。真正需要移動時，仍以現場安全狀況與官方指示為準。這個工具不會推薦避難地點，也不會判斷路線是否安全。')}
@@ -319,7 +330,7 @@ function Meeting({ data, update, confirm, announce }: EditorProps) {
         hint={t('例如先傳訊息給誰、在集合地點等多久、誰去接孩子。')}
         onChange={(lostContactPlan) => update((d) => ({ ...d, lostContactPlan }))}
       />
-      <NearbyShelters data={data} update={update} confirm={confirm} announce={announce} />
+      <NearbyShelters data={data} update={update} confirm={confirm} announce={announce} lists={lists} />
     </Panel>
   )
 }
@@ -343,7 +354,18 @@ function Care({ data, update, confirm, announce }: EditorProps) {
       step={3}
       intro={t('請依醫師、藥師或照護者給你的資訊填寫。這個工具不提供診斷、劑量或醫療建議。')}
     >
-      <p className="hint">{t('照護需求預設不會印在卡片上。要印的話，請在「預覽、列印與下載」裡勾選。卡片遺失時，撿到的人看得到這些內容。')}</p>
+      <p className="hint">
+        {t(
+          data.careInFull
+            ? data.careInCompact
+              ? '照護需求目前兩個版本都會印。'
+              : '照護需求目前會印在完整版，不會印在精簡版。'
+            : data.careInCompact
+              ? '照護需求目前會印在精簡版，不會印在完整版。'
+              : '照護需求目前不會印在卡片上。',
+        )}{' '}
+        {t('要改的話，請在「預覽、列印與下載」裡勾選。')} {t('卡片遺失時，撿到的人看得到這些內容。')}
+      </p>
       <div ref={focus.ref}>
         {data.care.map((c, i) => {
           const legend = t('照護需求 {0}', i + 1)

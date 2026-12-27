@@ -11,8 +11,13 @@ export interface Source {
   url: string
 }
 
-/** 國防部全民防衛動員署網站的授權說明 */
-export const MND_POLICY: Source = { name: '政府資料開放授權條款第 1 版', url: 'https://prepare.mnd.gov.tw/policies' }
+/** 官方建議的來源頁面。agency 是「官方怎麼建議」裡那一行簡短出處 */
+export interface GuidanceSource extends Source {
+  agency: Key
+}
+
+/** 國防部全民防衛動員署網站的授權說明，同樣是政府資料開放授權條款第 1 版 */
+export const MND_POLICY: Source = { name: '國防部網站的授權說明', url: 'https://prepare.mnd.gov.tw/policies' }
 
 export interface Guidance {
   /** 永遠顯示的重點 */
@@ -20,25 +25,29 @@ export interface Guidance {
   groups: { heading: Key; lines: Key[] }[]
   /** 官方查詢工具：以明顯的連結呈現 */
   tools?: Source[]
-  sources: Source[]
+  sources: GuidanceSource[]
 }
 
-const GO_BAG: Source = { name: '國防部全民防衛動員署：緊急避難包', url: 'https://prepare.mnd.gov.tw/emergency-supplies/go-bag' }
-const HOME: Source = {
+const GO_BAG: GuidanceSource = { agency: '國防部全民防衛動員署', name: '國防部全民防衛動員署：緊急避難包', url: 'https://prepare.mnd.gov.tw/emergency-supplies/go-bag' }
+const HOME: GuidanceSource = {
+  agency: '國防部全民防衛動員署',
   name: '國防部全民防衛動員署：日常居家儲備',
   url: 'https://prepare.mnd.gov.tw/emergency-supplies/household-supplies',
 }
-const RESPONSES: Source = { name: '國防部全民防衛動員署：緊急應變', url: 'https://prepare.mnd.gov.tw/emergency-responses' }
-const NPA: Source = { name: '內政部警政署：防空疏散避難專區', url: 'https://adr.npa.gov.tw/' }
-const MOE: Source = {
+const RESPONSES: GuidanceSource = { agency: '國防部全民防衛動員署', name: '國防部全民防衛動員署：緊急應變', url: 'https://prepare.mnd.gov.tw/emergency-responses' }
+const NPA: GuidanceSource = { agency: '內政部警政署', name: '內政部警政署：防空疏散避難專區', url: 'https://adr.npa.gov.tw/' }
+const MOE: GuidanceSource = {
+  agency: '教育部',
   name: '教育部：家庭防災卡使用說明（112 年，Word 檔）',
   url: 'https://disaster.moe.edu.tw/MOE_FILE/daolpU/teachingMaterial/2023/TM20230511120023982/112%E5%AE%B6%E5%BA%AD%E9%98%B2%E7%81%BD%E5%8D%A1%E4%BD%BF%E7%94%A8%E8%AA%AA%E6%98%8E.doc',
 }
-const NFA_1991: Source = {
+const NFA_1991: GuidanceSource = {
+  agency: '內政部消防署',
   name: '內政部消防署：1991 報平安停用公告',
   url: 'https://www.nfa.gov.tw/cht/index.php?code=list&flag=detail&ids=21&article_id=12719',
 }
-const NFA_KIN: Source = {
+const NFA_KIN: GuidanceSource = {
+  agency: '內政部消防署',
   name: '內政部消防署：災區親友現況查詢平台',
   url: 'https://www.nfa.gov.tw/cht/index.php?code=list&flag=detail&ids=366&article_id=16364',
 }

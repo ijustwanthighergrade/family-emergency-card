@@ -7,16 +7,7 @@ import type { Row } from './messages'
  */
 export const GUIDE = {
   官方怎麼建議: ['What the authorities advise', 'Anjuran resmi pemerintah', 'Chính quyền khuyên gì', 'คำแนะนำของทางการ', 'Payo ng pamahalaan'],
-  看詳細建議與出處: ['See details and sources', 'Lihat rincian dan sumber', 'Xem chi tiết và nguồn', 'ดูรายละเอียดและแหล่งที่มา', 'Tingnan ang detalye at pinagmulan'],
-  '資料來源（{0} 查核）': ['Sources (checked {0})', 'Sumber (diperiksa {0})', 'Nguồn (kiểm tra ngày {0})', 'แหล่งที่มา (ตรวจสอบเมื่อ {0})', 'Pinagmulan (sinuri noong {0})'],
   '（另開新分頁）': [' (opens in a new tab)', ' (dibuka di tab baru)', ' (mở trong thẻ mới)', ' (เปิดในแท็บใหม่)', ' (magbubukas sa bagong tab)'],
-  '以上為摘錄，內容可能更新，請以官方最新公告為準。本工具不是官方製作，也未經官方認可。': [
-    'These are excerpts and may change. Always follow the latest official announcements. This tool is not made or endorsed by the government.',
-    'Ini adalah kutipan dan bisa berubah. Selalu ikuti pengumuman resmi terbaru. Alat ini tidak dibuat atau disahkan oleh pemerintah.',
-    'Trên đây là phần trích, nội dung có thể thay đổi. Hãy theo thông báo chính thức mới nhất. Công cụ này không do chính quyền làm và chưa được chính quyền công nhận.',
-    'ข้อความข้างต้นเป็นการคัดย่อและอาจมีการเปลี่ยนแปลง กรุณายึดประกาศล่าสุดของทางการ เครื่องมือนี้ไม่ได้จัดทำหรือรับรองโดยทางการ',
-    'Mga sipi ito at maaaring magbago. Sundin ang pinakabagong opisyal na anunsyo. Hindi gawa o aprobado ng pamahalaan ang tool na ito.',
-  ],
   '翻譯尚未經母語人士校對，不是官方譯文。看不懂或不確定時，請看官方手冊。': [
     'This is our own translation, not an official one, and it has not been checked by a native speaker. If anything is unclear, see the official handbook.',
     'Ini terjemahan kami sendiri, bukan terjemahan resmi, dan belum diperiksa penutur asli. Jika ada yang tidak jelas, lihat buku panduan resmi.',

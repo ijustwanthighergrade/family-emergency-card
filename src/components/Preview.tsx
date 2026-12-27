@@ -50,10 +50,22 @@ export function OutputControls({ data, variant, setVariant, announce }: OutputPr
   )
 }
 
-/** 「王小姐（鄰居）」；沒填姓名與關係時用電話或備註分辨 */
-function contactLabel(c: Contact): string {
-  const [name, relation] = [c.name.trim(), c.relation.trim()]
-  return name && relation ? name + t('（{0}）', relation) : name || relation || c.phone.trim() || c.note.trim()
+/** 「王小姐（鄰居）」；沒填姓名與關係時用電話或備註。同名時補上電話，電話也分不出來就補編號。 */
+function contactLabels(contacts: Contact[]): Map<string, string> {
+  const base = (c: Contact) => {
+    const [name, relation] = [c.name.trim(), c.relation.trim()]
+    return name && relation ? name + t('（{0}）', relation) : name || relation || c.phone.trim() || c.note.trim()
+  }
+  return new Map(
+    contacts.map((c, i) => {
+      const label = base(c)
+      const same = contacts.filter((x) => base(x) === label)
+      if (same.length < 2) return [c.id, label]
+      const phone = c.phone.trim()
+      const unique = phone && label !== phone && same.filter((x) => x.phone.trim() === phone).length === 1
+      return [c.id, label + t('（{0}）', unique ? phone : t('聯絡人 {0}', i + 1))]
+    }),
+  )
 }
 
 interface Props {
@@ -73,6 +85,7 @@ export function Preview({ data, variant, update }: Props) {
     // 語言會影響文字長度，張數要重算
     [data, compact, lang],
   )
+  const labels = contactLabels(data.contacts)
   return (
     <>
       <div className="no-print">
@@ -113,7 +126,7 @@ export function Preview({ data, variant, update }: Props) {
               {contacts.map((c) => (
                 <CheckField
                   key={c.id}
-                  label={contactLabel(c)}
+                  label={labels.get(c.id)!}
                   checked={c.inCompact}
                   onChange={(inCompact) => update((d) => ({ ...d, contacts: replace(d.contacts, c.id, { inCompact }) }))}
                 />

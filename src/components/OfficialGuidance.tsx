@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
-import { CHECKED_ON, GUIDANCE, handbookUrl, MND_POLICY, type Source } from '../guidance'
+import { GUIDANCE, handbookUrl, type Source } from '../guidance'
 import { getLang, t } from '../i18n'
+import { openSources } from './Sources'
 
 /** 連到官方網站。不帶任何填寫內容，也不送出來源網址。 */
 export function ExternalLink({ s, className, children }: { s: Source; className?: string; children?: ReactNode }) {
@@ -14,7 +15,7 @@ export function ExternalLink({ s, className, children }: { s: Source; className?
 
 export function OfficialGuidance({ step }: { step: number }) {
   const g = GUIDANCE[step]
-  const fromMnd = g.sources.filter((s) => new URL(s.url).host === new URL(MND_POLICY.url).host).length
+  const agencies = [...new Set(g.sources.map((s) => t(s.agency)))].join(t('、'))
   return (
     <aside className="guidance" aria-labelledby="guidance-title">
       <h3 id="guidance-title">{t('官方怎麼建議')}</h3>
@@ -33,7 +34,7 @@ export function OfficialGuidance({ step }: { step: number }) {
         </p>
       )}
       <details>
-        <summary>{t('看詳細建議與出處')}</summary>
+        <summary>{t('看詳細建議')}</summary>
         {g.groups.map((group) => (
           <div key={group.heading}>
             <h4>{t(group.heading)}</h4>
@@ -44,25 +45,14 @@ export function OfficialGuidance({ step }: { step: number }) {
             </ul>
           </div>
         ))}
-        <h4>{t('資料來源（{0} 查核）', CHECKED_ON)}</h4>
-        <ul>
-          {g.sources.map((s) => (
-            <li key={s.url}>
-              <ExternalLink s={s} />
-            </li>
-          ))}
-        </ul>
-        {fromMnd > 0 && (
-          <p className="hint">
-            {t('{0}：', t('國防部網站文字的授權'))}
-            <ExternalLink s={MND_POLICY} />
-          </p>
-        )}
-        {fromMnd < g.sources.length && <p className="hint">{t(fromMnd ? '其他來源的授權，請見各官方網站。' : '授權請見各官方網站。')}</p>}
-        <p className="hint">
-          {t('以上為摘錄，內容可能更新，請以官方最新公告為準。本工具不是官方製作，也未經官方認可。')}
-        </p>
       </details>
+      <p className="origin">
+        {t('{0}：', t('出處'))}
+        {agencies}{' '}
+        <button type="button" onClick={openSources}>
+          {t('看資料來源與授權')}
+        </button>
+      </p>
     </aside>
   )
 }

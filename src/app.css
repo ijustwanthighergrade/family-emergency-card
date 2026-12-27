@@ -243,34 +243,46 @@ footer {
 .guidance li {
   margin-bottom: 0.25rem;
 }
-.open-data {
+.sources {
   color: #33414d;
   font-size: 0.9rem;
   margin: 0.75rem 0;
 }
-.open-data p {
+.sources p {
   margin: 0.5rem 0;
 }
-.open-data .open-data-title {
+.sources h5 {
+  font-size: 1em;
   color: var(--navy);
   font-weight: 600;
   margin-top: 1rem;
 }
-.open-data a {
+.sources a {
   display: inline-block;
   padding: 0.6rem 0;
 }
-.open-data ul {
+.sources ul {
   margin: 0;
   padding-left: 1.25rem;
 }
-.open-data summary,
+.sources summary,
 .guidance summary {
   align-content: center;
   color: var(--navy);
   cursor: pointer;
   font-weight: 600;
   min-height: 44px;
+}
+.guidance .origin button {
+  background: none;
+  border: 0;
+  color: var(--navy);
+  min-height: 44px;
+  padding: 0;
+  text-decoration: underline;
+}
+.notice.reminders {
+  padding-left: 2rem;
 }
 .guidance-tools {
   display: grid;

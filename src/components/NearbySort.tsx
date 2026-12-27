@@ -45,15 +45,12 @@ const distanceText = (m: number) => {
   return unit === 'm' ? t('直線約 {0} 公尺', value) : t('直線約 {0} 公里', value)
 }
 
-/** 定位說明、按鈕與結果狀態。說明一定在按鈕前面，按之前就看得到。 */
+/** 定位按鈕與結果狀態。用途與隱私說明寫在兩份清單前面，按之前就看得到。 */
 export function LocationPanel({ location }: { location: LocationControl }) {
   const { state, ask, clear } = location
   const ready = state.kind === 'ready'
   return (
     <div className="notice">
-      <p>
-        {t('也可以依直線距離排序。定位的是你現在的位置，不一定是家裡；要找家附近的，請在家裡按。位置只在這台裝置上計算，不上傳、不保存。')}
-      </p>
       <button
         type="button"
         data-testid="locate"
@@ -123,7 +120,6 @@ export function NearbyList<T>(props: {
   const shown = sorted.slice(0, limit)
   return (
     <>
-      <p>{t('距離是直線距離，不是步行距離，也不代表能走到、安全或有開放。')} {t('官方座標可能有誤，請核對地址。')}</p>
       {props.absent && <p className="field-warning">{props.absent}</p>}
       {n.missing > 0 && <p className="hint">{t('官方沒有提供座標的有 {0} 筆，沒有列入排序，請用縣市查找。', n.missing)}</p>}
       {doubtful > 0 && <p className="hint">{t('官方座標可能有誤的有 {0} 筆，沒有列入排序，請用縣市查找。', doubtful)}</p>}
