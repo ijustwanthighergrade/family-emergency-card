@@ -23,7 +23,7 @@ Catat nomor telepon keluarga, titik kumpul, dan kebutuhan perawatan, lalu cetak 
 
    <img src="docs/images/id-checklist.png" alt="Daftar persiapan menurut kategori" width="640">
 
-5. Buka “Pratinjau, cetak & unduh”. Pilih versi lengkap (A4) atau versi saku, lalu cetak atau simpan.
+5. Buka “Pratinjau, cetak & unduh”. Pilih versi lengkap (A4) atau versi saku, lalu cetak atau simpan. Kebutuhan perawatan tidak dicetak kecuali Anda memilihnya di sana.
 
    <img src="docs/images/id-preview.png" alt="Pratinjau, cetak, dan unduh" width="640">
 

@@ -23,7 +23,7 @@ Ghi lại số điện thoại của gia đình, điểm hẹn và nhu cầu ch�
 
    <img src="docs/images/vi-checklist.png" alt="Danh sách chuẩn bị theo loại" width="640">
 
-5. Mở “Xem trước, in & tải xuống”. Chọn bản đầy đủ (A4) hoặc bản bỏ túi, rồi in hoặc lưu lại.
+5. Mở “Xem trước, in & tải xuống”. Chọn bản đầy đủ (A4) hoặc bản bỏ túi, rồi in hoặc lưu lại. Nhu cầu chăm sóc không được in trừ khi bạn chọn ở đó.
 
    <img src="docs/images/vi-preview.png" alt="Xem trước, in và tải xuống" width="640">
 

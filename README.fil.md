@@ -23,7 +23,7 @@ Isulat ang mga numero ng telepono ng pamilya, tagpuan, at pangangailangan sa pag
 
    <img src="docs/images/fil-checklist.png" alt="Checklist ayon sa kategorya" width="640">
 
-5. Buksan ang “I-preview, i-print at i-download”. Piliin ang buong bersyon (A4) o ang pocket na bersyon, saka i-print o i-save.
+5. Buksan ang “I-preview, i-print at i-download”. Piliin ang buong bersyon (A4) o ang pocket na bersyon, saka i-print o i-save. Hindi ipi-print ang pangangailangan sa pag-aalaga maliban kung piliin mo ito roon.
 
    <img src="docs/images/fil-preview.png" alt="Preview, print at download" width="640">
 

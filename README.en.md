@@ -23,7 +23,7 @@ Write down your family’s phone numbers, meeting places and care needs, then pr
 
    <img src="docs/images/en-checklist.png" alt="Checklist grouped by category" width="640">
 
-5. Open “Preview, print & download”. Choose the full version (A4) or the pocket version, then print it or save it.
+5. Open “Preview, print & download”. Choose the full version (A4) or the pocket version, then print it or save it. Care needs are not printed unless you choose them there.
 
    <img src="docs/images/en-preview.png" alt="Preview, print and download" width="640">
 
