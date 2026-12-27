@@ -2,10 +2,10 @@ import { useMemo } from 'react'
 import { buildSections, type Variant } from '../cardView'
 import { buildOfflineHtml, downloadText } from '../exportHtml'
 import { getLang, t } from '../i18n'
-import { careHasContent, hasShelters, localDate, type CardData } from '../model'
+import { careHasContent, contactHasContent, hasShelters, localDate, type CardData, type Contact } from '../model'
 import { paginate } from '../paginate'
 import { CardDocument } from './CardDocument'
-import { CheckField } from './Fields'
+import { CheckField, replace } from './Fields'
 
 interface OutputProps {
   data: CardData
@@ -50,6 +50,12 @@ export function OutputControls({ data, variant, setVariant, announce }: OutputPr
   )
 }
 
+/** 「王小姐（鄰居）」；沒填姓名與關係時用電話或備註分辨 */
+function contactLabel(c: Contact): string {
+  const [name, relation] = [c.name.trim(), c.relation.trim()]
+  return name && relation ? name + t('（{0}）', relation) : name || relation || c.phone.trim() || c.note.trim()
+}
+
 interface Props {
   data: CardData
   variant: Variant
@@ -60,6 +66,7 @@ export function Preview({ data, variant, update }: Props) {
   const compact = variant === 'compact'
   const lang = getLang()
   const careKey = compact ? 'careInCompact' : 'careInFull'
+  const contacts = data.contacts.filter(contactHasContent)
   const hasCare = data.care.some(careHasContent)
   const pocketCount = useMemo(
     () => (compact ? paginate(buildSections(data, 'compact'), data.title.trim() || t('家庭應變卡')).length : 0),
@@ -84,20 +91,36 @@ export function Preview({ data, variant, update }: Props) {
             <dd>{t('把卡片存成檔案，沒有網路也能打開看。這個網站本身沒有網路時不一定打得開。')}</dd>
           </dl>
         </details>
-        <CheckField
-          label={compact ? t('在精簡版放入照護需求') : t('在完整版放入照護需求')}
-          checked={data[careKey]}
-          hint={hasCare && !data[careKey] ? t('你填寫的照護需求目前不會出現在這個版本。') : undefined}
-          onChange={(v) => update((d) => ({ ...d, [careKey]: v }))}
-        />
-        {compact && (
+        <fieldset className="card-options">
+          <legend>{t('這張卡片要放什麼')}</legend>
           <CheckField
-            label={t('在精簡版放入避難地點')}
-            checked={data.sheltersInCompact}
-            hint={hasShelters(data) && !data.sheltersInCompact ? t('你填寫的避難地點目前不會出現在這個版本。') : undefined}
-            onChange={(sheltersInCompact) => update((d) => ({ ...d, sheltersInCompact }))}
+            label={compact ? t('在精簡版放入照護需求') : t('在完整版放入照護需求')}
+            checked={data[careKey]}
+            hint={hasCare && !data[careKey] ? t('你填寫的照護需求目前不會出現在這個版本。') : undefined}
+            onChange={(v) => update((d) => ({ ...d, [careKey]: v }))}
           />
-        )}
+          {compact && (
+            <CheckField
+              label={t('在精簡版放入避難地點')}
+              checked={data.sheltersInCompact}
+              hint={hasShelters(data) && !data.sheltersInCompact ? t('你填寫的避難地點目前不會出現在這個版本。') : undefined}
+              onChange={(sheltersInCompact) => update((d) => ({ ...d, sheltersInCompact }))}
+            />
+          )}
+          {compact && contacts.length > 0 && (
+            <details>
+              <summary>{t('要放的聯絡人（已選 {0}／{1} 位）', contacts.filter((c) => c.inCompact).length, contacts.length)}</summary>
+              {contacts.map((c) => (
+                <CheckField
+                  key={c.id}
+                  label={contactLabel(c)}
+                  checked={c.inCompact}
+                  onChange={(inCompact) => update((d) => ({ ...d, contacts: replace(d.contacts, c.id, { inCompact }) }))}
+                />
+              ))}
+            </details>
+          )}
+        </fieldset>
         {pocketCount > 1 && (
           <p className="notice" data-testid="pocket-notice">
             {t('內容已分成 {0} 張小卡，文字不會被裁掉。想減少張數，可以縮短說明或少放幾位聯絡人。', pocketCount)}

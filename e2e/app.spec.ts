@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises'
 import { expect, test, type Page } from '@playwright/test'
 import { serializeBackup } from '../src/backup'
 import { LANGS } from '../src/i18n'
-import { createEmptyData, newChecklistItem } from '../src/model'
+import { createEmptyData, newChecklistItem, newContact } from '../src/model'
 import { fictional, withShelters } from '../tests/fixtures'
 
 const KEY = 'family-emergency-card:draft'
@@ -786,7 +786,6 @@ test('避難地點：官方清單可篩選、勾選，印在完整版；精簡�
   await expect(card(page)).not.toContainText(name)
   await expect(page.getByText('你填寫的避難地點目前不會出現在這個版本。')).toBeVisible()
   await page.getByLabel('在精簡版放入避難地點').check()
-  await expect(page.getByLabel('把避難地點放進隨身精簡卡')).toBeChecked()
   await expect(card(page)).toContainText(name)
   await expect(card(page)).toContainText('以政府當時公告為準')
 
@@ -1024,8 +1023,63 @@ test('防空清單：沒有清單、資料較舊、日期不明、不對外開�
   await expect(air(page).getByText('官方座標可能有誤，請核對地址。')).toBeVisible()
   await air(page).getByRole('button', { name: '再顯示 20 處' }).click()
   await expect(page.getByTestId('air-raid-nearby').getByRole('listitem').nth(20)).toBeFocused()
-  await page.getByLabel('把避難地點放進隨身精簡卡').check()
-  await expect(page.getByText(/目前精簡版共 \d+ 張小卡/)).toBeVisible()
+  await page.getByRole('radio', { name: '精簡版' }).check()
+  await page.getByLabel('在精簡版放入避難地點').check()
+  await expect(page.getByTestId('pocket-notice')).toContainText(/已分成 \d+ 張小卡/)
+})
+
+test('卡片要放什麼：只在預覽裡選，預設與舊備份的選擇不變 [手機]', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 800 })
+  const d = withShelters()
+  d.contacts = [
+    { ...newContact(), name: '虛構甲', relation: '姑姑', phone: '0900-000-001' },
+    { ...newContact(), phone: '0900-000-002', inCompact: false },
+    { ...newContact() },
+  ]
+  d.outOfAreaContactId = null
+  await importData(page, serializeBackup(d))
+
+  // 填寫畫面只有說明，沒有開關
+  await go(page, 2)
+  await expect(page.locator('.panel').getByLabel(/放進|放入/)).toHaveCount(0)
+  await expect(page.locator('.panel')).toContainText('精簡版要放哪些聯絡人，請在「預覽、列印與下載」裡選。')
+  await go(page, 3)
+  await expect(page.locator('.panel').getByLabel(/放進|放入/)).toHaveCount(0)
+  await expect(page.locator('.panel')).toContainText('避難地點會印在完整版，預設不會印在精簡版。')
+  await go(page, 4)
+  await expect(page.locator('.panel').getByLabel(/放進|放入/)).toHaveCount(0)
+  await expect(page.locator('.panel')).toContainText('照護需求預設不會印在卡片上。')
+
+  await page.getByRole('button', { name: '預覽、列印與下載', exact: true }).click()
+  const options = page.getByRole('group', { name: '這張卡片要放什麼' })
+  await expect(options.getByRole('checkbox')).toHaveCount(1)
+  await expect(options.getByLabel('在完整版放入照護需求')).not.toBeChecked()
+
+  await page.getByRole('radio', { name: '精簡版' }).check()
+  await expect(options.getByRole('checkbox')).toHaveCount(2)
+  await expect(options.getByLabel('在精簡版放入照護需求')).not.toBeChecked()
+  await expect(options.getByLabel('在精簡版放入避難地點')).not.toBeChecked()
+  const summary = options.locator('summary')
+  await expect(summary).toHaveText('要放的聯絡人（已選 1／2 位）')
+  // 收合時選項不把卡片推出第一個畫面
+  expect((await card(page).boundingBox())!.y).toBeLessThan(800)
+  await summary.focus()
+  await page.keyboard.press('Enter')
+  await expect(options.getByRole('checkbox')).toHaveCount(4)
+  await expect(options.getByLabel('虛構甲（姑姑）')).toBeChecked()
+  await expect(card(page)).not.toContainText('0900-000-002')
+  await options.getByLabel('0900-000-002').focus()
+  await page.keyboard.press('Space')
+  await expect(card(page)).toContainText('0900-000-002')
+  await expect(summary).toHaveText('要放的聯絡人（已選 2／2 位）')
+  await options.getByLabel('虛構甲（姑姑）').uncheck()
+  await expect(card(page)).not.toContainText('虛構甲')
+  for (const x of [summary, ...(await options.locator('label').all())]) expect((await x.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+
+  expect((await download(page, '下載離線 HTML')).text).not.toContain('這張卡片要放什麼')
+  await page.emulateMedia({ media: 'print' })
+  await expect(options).toBeHidden()
 })
 
 test('官方資料的問題：逐筆標示查到的事實，說明可收合，卡片只印地區不一致 [手機]', async ({ page }) => {

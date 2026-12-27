@@ -748,6 +748,25 @@ dialog::backdrop {
 .output button {
   padding: 0.5rem 0.625rem;
 }
+.card-options {
+  background: #fff;
+  border: 1px solid #c9d3da;
+  border-radius: 8px;
+  margin: 0.5rem 0;
+  padding: 0 0.75rem 0.25rem;
+}
+.card-options legend {
+  color: var(--navy);
+  font-weight: 600;
+  padding: 0 0.25rem;
+}
+.card-options summary {
+  align-content: center;
+  color: var(--navy);
+  cursor: pointer;
+  font-weight: 600;
+  min-height: 44px;
+}
 .explain {
   background: #fff;
   border: 1px solid #c9d3da;

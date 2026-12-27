@@ -211,6 +211,7 @@ function Contacts({ data, update, confirm, announce }: EditorProps) {
         {t('住在其他縣市或國外、可以幫家人互相轉達消息的人。請從下面選一位標示。')}{' '}
         {t('同住的家人可能一起受影響，通常不適合。')}
       </p>
+      <p className="hint">{t('完整版會印出所有聯絡人；精簡版要放哪些聯絡人，請在「預覽、列印與下載」裡選。')}</p>
       <div ref={focus.ref}>
         {data.contacts.map((c, i) => {
           const legend = t('聯絡人 {0}', i + 1)
@@ -248,11 +249,6 @@ function Contacts({ data, update, confirm, announce }: EditorProps) {
                     : undefined
                 }
                 onChange={(on) => update((d) => ({ ...d, outOfAreaContactId: on ? c.id : null }))}
-              />
-              <CheckField
-                label={t('放進隨身精簡卡')}
-                checked={c.inCompact}
-                onChange={(inCompact) => set(c.id, { inCompact })}
               />
             </Row>
           )
@@ -347,6 +343,7 @@ function Care({ data, update, confirm, announce }: EditorProps) {
       step={3}
       intro={t('請依醫師、藥師或照護者給你的資訊填寫。這個工具不提供診斷、劑量或醫療建議。')}
     >
+      <p className="hint">{t('照護需求預設不會印在卡片上。要印的話，請在「預覽、列印與下載」裡勾選。卡片遺失時，撿到的人看得到這些內容。')}</p>
       <div ref={focus.ref}>
         {data.care.map((c, i) => {
           const legend = t('照護需求 {0}', i + 1)
@@ -403,20 +400,6 @@ function Care({ data, update, confirm, announce }: EditorProps) {
           }}
         />
       </div>
-      <fieldset className="row">
-        <legend>{t('要不要印在卡片上')}</legend>
-        <p className="hint">{t('卡片遺失時，撿到的人看得到這些內容。預設都不放入。')}</p>
-        <CheckField
-          label={t('放進家庭完整版')}
-          checked={data.careInFull}
-          onChange={(careInFull) => update((d) => ({ ...d, careInFull }))}
-        />
-        <CheckField
-          label={t('放進隨身精簡卡')}
-          checked={data.careInCompact}
-          onChange={(careInCompact) => update((d) => ({ ...d, careInCompact }))}
-        />
-      </fieldset>
     </Panel>
   )
 }

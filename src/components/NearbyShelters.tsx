@@ -1,10 +1,8 @@
 import { useId, useMemo, useState } from 'react'
-import { buildSections } from '../cardView'
 import { getLang, t } from '../i18n'
 import {
   airRaidHasContent,
   COUNT_LIMITS,
-  hasShelters,
   newAirRaidShelter,
   newId,
   TEXT_LIMITS as L,
@@ -25,10 +23,9 @@ import {
   own,
 } from '../shelters'
 import { ISSUES, type Issue } from '../nearby'
-import { paginate } from '../paginate'
 import { AirRaidList } from './AirRaidList'
 import type { EditorProps } from './Editor'
-import { AddButton, CheckField, replace, Row, TextField, useListFocus } from './Fields'
+import { AddButton, replace, Row, TextField, useListFocus } from './Fields'
 import { ExternalLink } from './OfficialGuidance'
 import { ShelterOpenData } from './OpenData'
 import { LocationPanel, NearbyList, useLocation, type LocationControl } from './NearbySort'
@@ -338,26 +335,14 @@ function AirRaidShelters({ data, update, confirm, announce, location }: SectionP
 }
 
 export function NearbyShelters(props: EditorProps) {
-  const { data, update } = props
-  const lang = getLang()
   const location = useLocation()
-  const cards = useMemo(
-    () => (data.sheltersInCompact && hasShelters(data) ? paginate(buildSections(data, 'compact'), data.title.trim() || t('家庭應變卡')).length : 0),
-    // 語言會影響文字長度，張數要重算
-    [data, lang],
-  )
   return (
     <>
       <h3>{t('我家附近的避難地點（選填）')}</h3>
       <p className="hint">{t('空襲和地震、水災要去的地方不同，卡片上會分開列。這裡不需要你家的住址；只有你按下「用我現在的位置排序」，才會取得位置。')}</p>
+      <p className="hint">{t('避難地點會印在完整版，預設不會印在精簡版。要放進精簡版，請在「預覽、列印與下載」裡勾選。')}</p>
       <OfficialShelters {...props} location={location} />
       <AirRaidShelters {...props} location={location} />
-      <CheckField
-        label={t('把避難地點放進隨身精簡卡')}
-        checked={data.sheltersInCompact}
-        hint={[t('完整版一定會印。放進小卡會增加張數。'), cards > 0 && t('目前精簡版共 {0} 張小卡。', cards)].filter(Boolean).join(' ')}
-        onChange={(sheltersInCompact) => update((d) => ({ ...d, sheltersInCompact }))}
-      />
     </>
   )
 }
