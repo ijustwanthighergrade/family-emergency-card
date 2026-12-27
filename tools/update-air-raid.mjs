@@ -180,7 +180,7 @@ export function looksPersonal(text, strict = false) {
 /**
  * @typedef {{ meta: any, resource: any, fileName: string, lastModified: string | null, preface: string }} Context
  * @typedef {[address: string, lat: number, lng: number, kind: string, name: string, note: string]} AirRaidRow 座標是度 × 100000；lat 是 0 時沒有可用座標，lng 是原因（見 coords.mjs 的 ISSUE）；尾端的空字串會省略
- * @typedef {{ dataset: number, agency: string, date: string, basis: 'stated' | 'file' | 'page', downloadedOn: string, count: number, hidden: number, located: number, towns: Record<string, Record<string, AirRaidRow[]>> }} CountyList
+ * @typedef {{ dataset: number, title: string, agency: string, date: string, basis: 'stated' | 'file' | 'page', downloadedOn: string, count: number, hidden: number, located: number, towns: Record<string, Record<string, AirRaidRow[]>> }} CountyList
  * @typedef {{ count: number, checkedOn: string, issues: import('./coords.mjs').Issues, unavailable: Record<string, string>, counties: Record<string, CountyList> }} AirRaidFile
  */
 
@@ -309,11 +309,13 @@ export function buildCounty(source, got, downloadedOn, borders, previous = 0, pr
   const preface = table.slice(0, at).flat().join(' ')
   const when = source.date({ ...got, preface })
   if (!when || !/^\d{4}(-(0[1-9]|1[0-2])(-(0[1-9]|[12]\d|3[01]))?)?$/.test(when.date)) fail('找不到資料日期，官方可能改了標示方式。')
+  if (!got.meta.title?.trim()) fail('資料集沒有名稱')
   if (when.date > downloadedOn || when.date < '2010') fail(`資料日期不合理：${when.date}`)
 
   const sorted = (map) => [...map].sort(([a], [b]) => Number(!a) - Number(!b) || byCode(a, b))
   return {
     dataset: source.id,
+    title: got.meta.title.trim(),
     agency: source.agency,
     ...when,
     downloadedOn,

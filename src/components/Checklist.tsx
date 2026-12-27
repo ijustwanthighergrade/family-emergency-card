@@ -11,11 +11,11 @@ import {
   type Category,
   type ChecklistItem,
 } from '../checklist'
-import { CHECKED_ON } from '../guidance'
 import { t } from '../i18n'
 import { COUNT_LIMITS, newChecklistItem, newSuggestedItem, TEXT_LIMITS } from '../model'
 import type { EditorProps } from './Editor'
 import { AddButton, Panel, replace, TextField, useListFocus } from './Fields'
+import { ChecklistOpenData } from './OpenData'
 import { SelectField } from './SelectField'
 
 /** 整格都能點的勾選方塊，文字可換行 */
@@ -108,9 +108,8 @@ export function Checklist({ data, update, announce }: EditorProps) {
   const shown = CATEGORY_IDS.filter((id) => groups.has(id) || SUGGESTION_KEYS.some((k) => suggestion(k).category === id))
   return (
     <Panel step={4} intro={t('用來提醒準備進度，不代表勾滿就能確保安全。需要的數量請依家庭狀況與官方指引決定。')}>
-      <p className="hint">
-        {t('建議品項與數量取自國防部全民防衛動員署的緊急避難包與日常居家儲備，查證日期 {0}。分類是我們為了好找而整理的，不是官方分類。', CHECKED_ON)}
-      </p>
+      <p className="hint">{t('建議品項與數量取自國防部。分類是我們為了好找而整理的，不是官方分類。')}</p>
+      <ChecklistOpenData />
       <div className="inline">
         <button type="button" onClick={() => setOpen(new Set(CATEGORY_IDS))}>
           {t('全部展開')}

@@ -10,6 +10,7 @@ import { loadShelters } from '../src/shelters'
 import { checkPoint, ISSUE, kmOutside, parsePoint, readVillages } from '../tools/coords.mjs'
 import { writeReport } from '../tools/report.mjs'
 import { ISSUES } from '../src/nearby'
+import { BOUNDARY_DATASET, datasetUrl } from '../src/openData'
 import { otherArea } from '../src/shelters'
 import { parseOds, parseXlsx } from '../tools/tables.mjs'
 import { looksPersonal, SOURCES, UNAVAILABLE, update } from '../tools/update-air-raid.mjs'
@@ -38,6 +39,15 @@ describe('專案內的防空清單', async () => {
     const located = locatedAirRaid(data)
     expect(located).toHaveLength(Object.values(data.counties).reduce((n, c) => n + c.located, 0))
     expect(located.every((x) => x.lat > 21.8 && x.lat < 26.5 && x.lng > 118 && x.lng < 122.3)).toBe(true)
+  })
+  it('每個縣市與村里界線都有完整的出處', () => {
+    for (const d of [...Object.values(data.counties), BOUNDARY_DATASET]) {
+      expect(d.title.trim()).toBe(d.title)
+      expect(d.title && d.agency).toBeTruthy()
+      expect(datasetUrl(d.dataset)).toMatch(/\/dataset\/\d+$/)
+      expect(d.downloadedOn).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+      expect(d.date).toMatch(/^\d{4}/)
+    }
   })
   it('各類筆數和資料相符；花蓮整份沒有座標', () => {
     const points = Object.entries(data.counties).flatMap(([c, x]) => Object.keys(x.towns).flatMap((town) => airRaidPoints(data, c, town)))
@@ -215,7 +225,7 @@ describe('更新腳本', () => {
       const id = Number(/(\d+)$/.exec(u)![1])
       const b = bad[id] ?? {}
       if (u.includes('data.gov.tw')) {
-        return Response.json({ success: true, result: { license: b.license ?? '1', title: '', notes: '', modifiedDate: '2026-01-01 00:00:00', distribution: [{ resourceFormat: 'CSV', resourceDownloadUrl: b.url ?? `https://example.gov.tw/${id}` }] } })
+        return Response.json({ success: true, result: { license: b.license ?? '1', title: '虛構資料集', notes: '', modifiedDate: '2026-01-01 00:00:00', distribution: [{ resourceFormat: 'CSV', resourceDownloadUrl: b.url ?? `https://example.gov.tw/${id}` }] } })
       }
       return new Response(b.csv ?? good(), { status: b.status ?? 200 })
     }) as typeof fetch

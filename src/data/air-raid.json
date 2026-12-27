@@ -1,5 +1,5 @@
 {"count":78165,"checkedOn":"2026-12-27","issues":{"missing":597,"malformed":6,"town":68,"village":127,"withheld":0,"area":3},"unavailable":{"雲林縣":"blocked","金門縣":"none"},"counties":{
-"基隆市":{"dataset":167234,"agency":"基隆市警察局","date":"2026-06-04","basis":"file","downloadedOn":"2026-12-27","count":1178,"hidden":14,"located":1167,"towns":{
+"基隆市":{"dataset":167234,"title":"基隆市防空疏散避難設施公告(113年起)","agency":"基隆市警察局","date":"2026-06-04","basis":"file","downloadedOn":"2026-12-27","count":1178,"hidden":14,"located":1167,"towns":{
 "七堵區":{
 "八德里":[
 ["八德路17巷29號",0,2,"","中國石油股份有限公司"],
@@ -1491,7 +1491,7 @@
 ]
 }
 }},
-"臺北市":{"dataset":151681,"agency":"臺北市政府警察局","date":"2026-12-01","basis":"stated","downloadedOn":"2026-12-27","count":22114,"hidden":98,"located":22113,"towns":{
+"臺北市":{"dataset":151681,"title":"臺北市防空疏散避難設施資料集","agency":"臺北市政府警察局","date":"2026-12-01","basis":"stated","downloadedOn":"2026-12-27","count":22114,"hidden":98,"located":22113,"towns":{
 "中山區":{
 "下埤里":[
 ["臺北市中山區五常街16號",2506380,12154218,"公有建築物","五常國小-快樂樓"],
@@ -24559,7 +24559,7 @@
 ]
 }
 }},
-"新北市":{"dataset":123701,"agency":"新北市政府警察局","date":"2025-05-16","basis":"stated","downloadedOn":"2026-12-27","count":9328,"hidden":119,"located":9321,"towns":{
+"新北市":{"dataset":123701,"title":"新北市防空疏散避難設施數量及容量","agency":"新北市政府警察局","date":"2025-05-16","basis":"stated","downloadedOn":"2026-12-27","count":9328,"hidden":119,"located":9321,"towns":{
 "三峽區":{
 "三峽里":[
 ["新北市三峽區三峽里民權街109號",2493248,12136912,"陳元春大藥房"],
@@ -35727,7 +35727,7 @@
 ]
 }
 }},
-"桃園市":{"dataset":151818,"agency":"桃園市政府警察局","date":"2026","basis":"stated","downloadedOn":"2026-12-27","count":5878,"hidden":172,"located":5780,"towns":{
+"桃園市":{"dataset":151818,"title":"桃園市防空疏散避難設施","agency":"桃園市政府警察局","date":"2026","basis":"stated","downloadedOn":"2026-12-27","count":5878,"hidden":172,"located":5780,"towns":{
 "中壢區":{
 "三光里":[
 ["三光路115號",2496221,12121117,"","中壢高中-莊敬樓"]
@@ -42609,7 +42609,7 @@
 ]
 }
 }},
-"新竹市":{"dataset":92430,"agency":"新竹市警察局","date":"2026-12-02","basis":"page","downloadedOn":"2026-12-27","count":1972,"hidden":6,"located":1972,"towns":{
+"新竹市":{"dataset":92430,"title":"新竹市政府資料開放平台防空疏散避難設施資料","agency":"新竹市警察局","date":"2026-12-02","basis":"page","downloadedOn":"2026-12-27","count":1972,"hidden":6,"located":1972,"towns":{
 "北區":{
 "中央里":[
 ["新竹市北區中央里10鄰中山路119號B1",2480383,12096457,"一般住宅","亦樂靜居"],
@@ -44821,7 +44821,7 @@
 ]
 }
 }},
-"新竹縣":{"dataset":109340,"agency":"新竹縣政府警察局","date":"2026-07-15","basis":"stated","downloadedOn":"2026-12-27","count":1406,"hidden":16,"located":1404,"towns":{
+"新竹縣":{"dataset":109340,"title":"新竹縣防空疏散避難設施","agency":"新竹縣政府警察局","date":"2026-07-15","basis":"stated","downloadedOn":"2026-12-27","count":1406,"hidden":16,"located":1404,"towns":{
 "北埔鄉":{
 "北埔村":[
 ["新竹縣北埔鄉北埔村中山路20號",2470204,12105638,"","北埔鄉公所"],
@@ -46475,7 +46475,7 @@
 ]
 }
 }},
-"苗栗縣":{"dataset":175041,"agency":"苗栗縣警察局","date":"2026-03","basis":"stated","downloadedOn":"2026-12-27","count":2142,"hidden":11,"located":2135,"towns":{
+"苗栗縣":{"dataset":175041,"title":"苗栗縣警察局防空疏散避難設施位置清冊","agency":"苗栗縣警察局","date":"2026-03","basis":"stated","downloadedOn":"2026-12-27","count":2142,"hidden":11,"located":2135,"towns":{
 "三灣鄉":{
 "三灣村":[
 ["苗栗縣三灣鄉三灣34號",2465954,12096326,"","百庄實業股份有限公司"],
@@ -48931,7 +48931,7 @@
 ]
 }
 }},
-"臺中市":{"dataset":169476,"agency":"臺中市政府警察局","date":"2024","basis":"stated","downloadedOn":"2026-12-27","count":10252,"hidden":13,"located":10230,"towns":{
+"臺中市":{"dataset":169476,"title":"臺中市113年防空疏散避難設施位置","agency":"臺中市政府警察局","date":"2024","basis":"stated","downloadedOn":"2026-12-27","count":10252,"hidden":13,"located":10230,"towns":{
 "中區":{
 "中華里":[
 ["臺中市中區中華里10鄰中山路320號",2414396,12067639,"荷米商旅"],
@@ -60355,7 +60355,7 @@
 ]
 }
 }},
-"彰化縣":{"dataset":151769,"agency":"彰化縣警察局","date":"2026-07-17","basis":"stated","downloadedOn":"2026-12-27","count":3036,"hidden":37,"located":3027,"towns":{
+"彰化縣":{"dataset":151769,"title":"彰化縣防空疏散避難設施位置","agency":"彰化縣警察局","date":"2026-07-17","basis":"stated","downloadedOn":"2026-12-27","count":3036,"hidden":37,"located":3027,"towns":{
 "二林鎮":{
 "中西里":[
 ["二城路7號",2388990,12036038,"","瑪喜樂二林保育院"]
@@ -64025,7 +64025,7 @@
 ]
 }
 }},
-"南投縣":{"dataset":151011,"agency":"南投縣政府","date":"2026-06-30","basis":"stated","downloadedOn":"2026-12-27","count":451,"hidden":1,"located":451,"towns":{
+"南投縣":{"dataset":151011,"title":"南投縣防空疏散避難設施地點","agency":"南投縣政府","date":"2026-06-30","basis":"stated","downloadedOn":"2026-12-27","count":451,"hidden":1,"located":451,"towns":{
 "中寮鄉":{
 "永平村":[
 ["中寮鄉永平村初中巷16號",2388436,12076676,"中寮國中"]
@@ -64694,7 +64694,7 @@
 ]
 }
 }},
-"嘉義市":{"dataset":151561,"agency":"嘉義市政府","date":"2026-05-12","basis":"page","downloadedOn":"2026-12-27","count":2099,"hidden":4,"located":2099,"towns":{
+"嘉義市":{"dataset":151561,"title":"嘉義市防空疏散避難設施","agency":"嘉義市政府","date":"2026-05-12","basis":"page","downloadedOn":"2026-12-27","count":2099,"hidden":4,"located":2099,"towns":{
 "東區":{
 "中央里":[
 ["嘉義市東區中央里中山路213號",2348098,12045233,"住商大樓","中山大樓"],
@@ -66971,7 +66971,7 @@
 ]
 }
 }},
-"嘉義縣":{"dataset":122729,"agency":"嘉義縣警察局","date":"2026-03-13","basis":"page","downloadedOn":"2026-12-27","count":675,"hidden":11,"located":674,"towns":{
+"嘉義縣":{"dataset":122729,"title":"嘉義縣警察局防空疏散避難設施統計表","agency":"嘉義縣警察局","date":"2026-03-13","basis":"page","downloadedOn":"2026-12-27","count":675,"hidden":11,"located":674,"towns":{
 "中埔鄉":{
 "中埔村":[
 ["嘉義縣中埔鄉中埔村10鄰中埔80之50號",2342306,12052210,"集合式住宅","金僑建設公司"],
@@ -67938,7 +67938,7 @@
 ]
 }
 }},
-"臺南市":{"dataset":151677,"agency":"臺南市政府警察局","date":"2026-08-20","basis":"page","downloadedOn":"2026-12-27","count":6609,"hidden":9,"located":6608,"towns":{
+"臺南市":{"dataset":151677,"title":"臺南市防空疏散避難設施位置","agency":"臺南市政府警察局","date":"2026-08-20","basis":"page","downloadedOn":"2026-12-27","count":6609,"hidden":9,"located":6608,"towns":{
 "七股區":{
 "三股里":[
 ["臺南市七股區三股里三股147號",2310462,12012306,"","佳里榮家"]
@@ -75455,7 +75455,7 @@
 ]
 }
 }},
-"高雄市":{"dataset":151751,"agency":"高雄市政府警察局","date":"2022","basis":"stated","downloadedOn":"2026-12-27","count":7319,"hidden":12,"located":7310,"towns":{
+"高雄市":{"dataset":151751,"title":"高雄市111年防空疏散避難設施","agency":"高雄市政府警察局","date":"2022","basis":"stated","downloadedOn":"2026-12-27","count":7319,"hidden":12,"located":7310,"towns":{
 "三民區":{
 "力行里":[
 ["高雄市三民區九如三路271號",2264391,12028524,"一般建築"],
@@ -84128,7 +84128,7 @@
 ]
 }
 }},
-"屏東縣":{"dataset":151578,"agency":"屏東縣政府警察局","date":"2026-10-21","basis":"page","downloadedOn":"2026-12-27","count":1648,"hidden":6,"located":1644,"towns":{
+"屏東縣":{"dataset":151578,"title":"屏東縣防空疏散避難設施","agency":"屏東縣政府警察局","date":"2026-10-21","basis":"page","downloadedOn":"2026-12-27","count":1648,"hidden":6,"located":1644,"towns":{
 "九如鄉":{
 "九明村":[
 ["屏東縣九如鄉九明村15鄰中路21號",2273282,12047966,"公務機構","九如鄉公所/思親園"]
@@ -86270,7 +86270,7 @@
 ]
 }
 }},
-"宜蘭縣":{"dataset":151608,"agency":"宜蘭縣政府","date":"2025-03-01","basis":"stated","downloadedOn":"2026-12-27","count":635,"hidden":10,"located":635,"towns":{
+"宜蘭縣":{"dataset":151608,"title":"宜蘭縣防空疏散避難設施","agency":"宜蘭縣政府","date":"2025-03-01","basis":"stated","downloadedOn":"2026-12-27","count":635,"hidden":10,"located":635,"towns":{
 "三星鄉":{
 "大隱村":[
 ["宜蘭縣三星鄉大隱村大埔中路260號",2466756,12170963,"","中華電信"],
@@ -87191,7 +87191,7 @@
 ]
 }
 }},
-"花蓮縣":{"dataset":169475,"agency":"花蓮縣警察局","date":"2024-04-30","basis":"stated","downloadedOn":"2026-12-27","count":597,"hidden":198,"located":0,"towns":{
+"花蓮縣":{"dataset":169475,"title":"警察局防空疏散避難設施清冊(含分類)0614版644處","agency":"花蓮縣警察局","date":"2024-04-30","basis":"stated","downloadedOn":"2026-12-27","count":597,"hidden":198,"located":0,"towns":{
 "光復鄉":{
 "大同村":[
 ["花蓮縣光復鄉中正路一段293號",0,0,"","光復電信機房"],
@@ -88010,7 +88010,7 @@
 ]
 }
 }},
-"臺東縣":{"dataset":173142,"agency":"臺東縣警察局","date":"2025-03-17","basis":"stated","downloadedOn":"2026-12-27","count":310,"hidden":2,"located":282,"towns":{
+"臺東縣":{"dataset":173142,"title":"臺東縣防空疏散疏散避難設施位置","agency":"臺東縣警察局","date":"2025-03-17","basis":"stated","downloadedOn":"2026-12-27","count":310,"hidden":2,"located":282,"towns":{
 "卑南鄉":{
 "溫泉村":[
 ["卑南鄉溫泉村20鄰龍泉路61號",2269336,12101063,"","新都大飯店"],
@@ -88434,7 +88434,7 @@
 ]
 }
 }},
-"澎湖縣":{"dataset":150913,"agency":"澎湖縣政府","date":"2026-08-07","basis":"file","downloadedOn":"2026-12-27","count":450,"hidden":2,"located":449,"towns":{
+"澎湖縣":{"dataset":150913,"title":"澎湖縣防空疏散避難設施","agency":"澎湖縣政府","date":"2026-08-07","basis":"file","downloadedOn":"2026-12-27","count":450,"hidden":2,"located":449,"towns":{
 "七美鄉":{
 "中和村":[
 ["澎湖縣七美鄉中和村1號",2320688,11942851,"","七美國小"]
@@ -88976,7 +88976,7 @@
 ]
 }
 }},
-"連江縣":{"dataset":151745,"agency":"連江縣政府","date":"2022-03-29","basis":"stated","downloadedOn":"2026-12-27","count":66,"hidden":0,"located":66,"towns":{
+"連江縣":{"dataset":151745,"title":"連江縣防空疏散避難設施位置","agency":"連江縣政府","date":"2022-03-29","basis":"stated","downloadedOn":"2026-12-27","count":66,"hidden":0,"located":66,"towns":{
 "北竿鄉":{
 "塘岐村":[
 ["連江縣北竿鄉塘岐村71號旁",2622457,11999826,"防空掩體"],

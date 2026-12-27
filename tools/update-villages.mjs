@@ -12,6 +12,7 @@ import { unzip } from './tables.mjs'
 
 const OUTPUT = fileURLToPath(new URL('./villages.json', import.meta.url))
 const TOWNS = fileURLToPath(new URL('../src/data/towns.json', import.meta.url))
+const SOURCE = fileURLToPath(new URL('../src/data/boundaries.json', import.meta.url))
 const HEADERS = { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' }
 /** 度，約 200 公尺 */
 const TOLERANCE = 0.002
@@ -68,7 +69,7 @@ function simplify(ring) {
 }
 
 const api = await (await fetch('https://data.gov.tw/api/v2/rest/dataset/7438', { headers: HEADERS })).json()
-const { license, distribution } = api.result
+const { license, distribution, title, modifiedDate } = api.result
 if (String(license) !== '1') throw new Error('授權方式改變，請先確認。')
 const url = new URL(distribution.find((d) => d.resourceFormat === 'SHP').resourceDownloadUrl)
 if (url.protocol !== 'https:' || url.hostname !== 'www.tgos.tw') throw new Error(`下載主機改為 ${url.origin}，請先確認。`)
@@ -99,4 +100,8 @@ const body = Object.entries(counties).map(([c, x]) => `${JSON.stringify(c)}:{\n$
 await writeFile(OUTPUT, `{\n${body.join(',\n')}\n}\n`, 'utf8')
 // 網站只需要名稱，用來判斷地址寫的是哪個鄉鎮市區
 await writeFile(TOWNS, `${JSON.stringify(Object.fromEntries(Object.entries(counties).map(([c, x]) => [c, Object.keys(x)])))}\n`, 'utf8')
+// 網站上顯示的出處。官方沒有標示資料日期，只知道頁面何時更新
+const downloadedOn = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Taipei' }).format(new Date())
+const source = { title, agency: '內政部國土測繪中心', dataset: 7438, date: modifiedDate.slice(0, 10), basis: 'page', downloadedOn }
+await writeFile(SOURCE, `${JSON.stringify(source, null, 2)}\n`, 'utf8')
 console.log(`已更新 ${rows.length} 個村里。請檢查 git diff 後再提交。`)

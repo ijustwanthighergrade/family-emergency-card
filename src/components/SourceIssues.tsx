@@ -1,6 +1,6 @@
 import { Fragment, type ReactNode } from 'react'
 import { t, type Key } from '../i18n'
-import type { Issue, IssueCounts } from '../nearby'
+import type { Issue } from '../nearby'
 import { otherArea, type OfficialShelter } from '../shelters'
 import { ZH } from './SelectField'
 
@@ -36,25 +36,4 @@ export function AreaIssue({ s }: { s: Place }) {
   if (!other) return null
   const [listed, stated] = other.county === s.county ? [s.county + s.town, other.county + other.town] : [s.county, other.county]
   return <span className="small field-warning">{withNames('官方清單列在{0}，但地址寫的是{1}，請向公所確認。', listed, stated)}</span>
-}
-
-export function KnownIssues(props: { total: number; counts: IssueCounts; checkedOn: string; children?: ReactNode }) {
-  const { counts: n } = props
-  return (
-    <details className="known-issues" data-testid="known-issues">
-      <summary>{t('這份官方資料可能有哪些問題')}</summary>
-      <p>{t('檢查方法：用內政部國土測繪中心的村里界線（資料集編號 7438）比對官方座標。超出所屬鄉鎮市區 1 公里以上，或離所屬村里 3 公里以上，就標示出來。')}</p>
-      <p>{t('檢查日期：{0}。這份清單共 {1} 筆，其中：', props.checkedOn, props.total)}</p>
-      <ul>
-        <li>{t('官方沒有提供座標：{0} 筆', n.missing)}</li>
-        <li>{t('官方座標不完整或超出台灣：{0} 筆', n.malformed)}</li>
-        <li>{t('官方座標不在所屬鄉鎮市區內：{0} 筆', n.town)}</li>
-        <li>{t('官方座標離所屬村里較遠（也可能是村里登記或界線不同）：{0} 筆', n.village)}</li>
-        <li>{t('官方清單所列地區和地址不同：{0} 筆', n.area)}</li>
-        {n.withheld > 0 && <li>{t('官方不公開位置：{0} 筆', n.withheld)}</li>}
-      </ul>
-      {props.children}
-      <p>{t('我們沒有逐筆到現場查證。沒有被標示的，也不代表資料正確。')}</p>
-    </details>
-  )
 }

@@ -10,6 +10,8 @@ export type OfficialAirRaid = Omit<PickedAirRaid, 'id'>
 /** 座標是度 × 100000，沒有就是 0；尾端的空字串會省略 */
 type Row = readonly [address: string, lat: number, lng: number, kind?: string, name?: string, note?: string]
 export interface CountyList {
+  /** 資料集在政府資料開放平臺的名稱 */
+  title: string
   dataset: number
   agency: string
   date: string

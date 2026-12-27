@@ -11,6 +11,9 @@ export interface Source {
   url: string
 }
 
+/** 國防部全民防衛動員署網站的授權說明 */
+export const MND_POLICY: Source = { name: '政府資料開放授權條款第 1 版', url: 'https://prepare.mnd.gov.tw/policies' }
+
 export interface Guidance {
   /** 永遠顯示的重點 */
   key: Key

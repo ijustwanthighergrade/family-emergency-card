@@ -243,14 +243,28 @@ footer {
 .guidance li {
   margin-bottom: 0.25rem;
 }
-.known-issues {
+.open-data {
+  color: #33414d;
+  font-size: 0.9rem;
   margin: 0.75rem 0;
 }
-.known-issues ul {
+.open-data p {
+  margin: 0.5rem 0;
+}
+.open-data .open-data-title {
+  color: var(--navy);
+  font-weight: 600;
+  margin-top: 1rem;
+}
+.open-data a {
+  display: inline-block;
+  padding: 0.6rem 0;
+}
+.open-data ul {
   margin: 0;
   padding-left: 1.25rem;
 }
-.known-issues summary,
+.open-data summary,
 .guidance summary {
   align-content: center;
   color: var(--navy);

@@ -20,7 +20,8 @@ import type { EditorProps } from './Editor'
 import { TextField, useListFocus } from './Fields'
 import { focusItem, LocationPanel, NearbyList, type LocationControl } from './NearbySort'
 import { NO_TOWN, SelectField, ZH } from './SelectField'
-import { AreaIssue, KnownIssues, PointIssue } from './SourceIssues'
+import { AirRaidOpenData } from './OpenData'
+import { AreaIssue, PointIssue } from './SourceIssues'
 
 /** 一個鄉鎮市區可能有數千處，一次只畫這麼多，手機才不會卡住 */
 const PAGE = 30
@@ -129,6 +130,9 @@ function Picker({ list, data, update, location }: { list: AirRaidData; location:
   const located = useMemo(() => locatedAirRaid(list), [list])
   const intro = (
     <>
+      <AirRaidOpenData list={list} county={location.state.kind === 'ready' ? '' : county}>
+        <NoCoordinates list={list} />
+      </AirRaidOpenData>
       {getLang() !== 'zh' && (
         <p className="hint">{t('地名、場所名稱與地址以官方中文顯示，可以對照門牌或信件上的地址。')}</p>
       )}
@@ -360,14 +364,7 @@ export function AirRaidList({ data, update, announce, location }: Pick<EditorPro
           )}
         </p>
       )}
-      {state.kind === 'open' && (
-        <>
-          <KnownIssues total={state.list.count} counts={state.list.issues} checkedOn={state.list.checkedOn}>
-            <NoCoordinates list={state.list} />
-          </KnownIssues>
-          <Picker list={state.list} data={data} update={update} location={location} />
-        </>
-      )}
+      {state.kind === 'open' && <Picker list={state.list} data={data} update={update} location={location} />}
       {(state.kind === 'open' || data.airRaidPicked.length > 0) && (
         <p className="hint">
           {t('資料來自政府資料開放平臺，依政府資料開放授權條款第 1 版使用。')} {t('場所不一定開放，以政府當時公告為準。')}

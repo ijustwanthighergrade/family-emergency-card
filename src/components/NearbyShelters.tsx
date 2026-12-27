@@ -30,9 +30,10 @@ import { AirRaidList } from './AirRaidList'
 import type { EditorProps } from './Editor'
 import { AddButton, CheckField, replace, Row, TextField, useListFocus } from './Fields'
 import { ExternalLink } from './OfficialGuidance'
+import { ShelterOpenData } from './OpenData'
 import { LocationPanel, NearbyList, useLocation, type LocationControl } from './NearbySort'
 import { NO_TOWN, SelectField, ZH } from './SelectField'
-import { AreaIssue, KnownIssues, PointIssue } from './SourceIssues'
+import { AreaIssue, PointIssue } from './SourceIssues'
 
 /** 場所的名稱、地址與適用災害。勾選清單與已選清單共用，兩邊看到的內容才會一致。 */
 function ShelterText({ s, issue }: { s: OfficialShelter; issue?: Issue | null }) {
@@ -261,7 +262,7 @@ function OfficialShelters({ data, update, announce, location }: SectionProps) {
       )}
       {state.kind === 'open' && (
         <>
-          <KnownIssues total={state.list.count} counts={state.list.issues} checkedOn={state.list.checkedOn} />
+          <ShelterOpenData list={state.list} />
           <Picker list={state.list} data={data} update={update} location={location} />
         </>
       )}
