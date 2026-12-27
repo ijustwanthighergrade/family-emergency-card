@@ -389,12 +389,13 @@ export const UI = {
     'แหล่งที่มา: สำนักงานดับเพลิงแห่งชาติ กระทรวงมหาดไทย ไฟล์ตำแหน่งศูนย์พักพิงฉุกเฉิน ดาวน์โหลดเมื่อ {0} ใช้ตามสัญญาอนุญาตข้อมูลเปิดภาครัฐของไต้หวัน เวอร์ชัน 1',
     'Pinagmulan: National Fire Agency, Ministry of the Interior, file ng lokasyon ng evacuation center, na-download noong {0}, ginamit sa ilalim ng Open Government Data License ng Taiwan, bersyon 1.',
   ],
+  // 小卡空間有限，其他語言省略檔名；完整版有完整出處
   '資料：內政部消防署「避難收容處所點位檔」，{0} 下載。': [
-    'Data: National Fire Agency emergency shelter location file, downloaded {0}.',
-    'Data: berkas lokasi tempat penampungan darurat, Badan Pemadam Kebakaran Nasional, diunduh {0}.',
-    'Dữ liệu: tệp vị trí nơi tạm trú khẩn cấp của Tổng cục Phòng cháy chữa cháy, tải ngày {0}.',
-    'ข้อมูล: ไฟล์ตำแหน่งศูนย์พักพิงฉุกเฉิน สำนักงานดับเพลิงแห่งชาติ ดาวน์โหลดเมื่อ {0}',
-    'Data: file ng lokasyon ng evacuation center ng National Fire Agency, na-download noong {0}.',
+    'Data: National Fire Agency, downloaded {0}.',
+    'Data: Badan Pemadam Kebakaran Nasional, diunduh {0}.',
+    'Dữ liệu: Tổng cục Phòng cháy chữa cháy, tải ngày {0}.',
+    'ข้อมูล: สำนักงานดับเพลิงแห่งชาติ ดาวน์โหลดเมื่อ {0}',
+    'Data: National Fire Agency, na-download noong {0}.',
   ],
   適用災害: ['For', 'Untuk bencana', 'Dùng khi', 'ใช้สำหรับภัย', 'Para sa sakunang'],
   官方資料未註明: ['Not stated in official data', 'Tidak dicantumkan di data resmi', 'Dữ liệu chính thức không ghi', 'ข้อมูลทางการไม่ระบุ', 'Hindi nakasaad sa opisyal na data'],

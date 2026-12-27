@@ -72,9 +72,9 @@ describe('切換語言後的資料', () => {
     const short = { ...withShelters(), sheltersInCompact: true }
     for (let n = 1; n <= 10; n++) {
       short.shelters = Array.from({ length: n }, (_, i) => ({ ...short.shelters[0], id: `s${i}` }))
-      for (const s of paginate(buildSections(short, 'compact'), short.title).flat()) {
-        for (const e of s.entries) if (e.fields.some((f) => f.value.includes('2026-12-27'))) expect(e.fields[0].value).toBe('虛構國小')
-      }
+      const entries = paginate(buildSections(short, 'compact'), short.title).flat().flatMap((s) => s.entries)
+      const noted = entries.filter((e) => e.fields.some((f) => f.value.includes('2026-12-27') && f.value.endsWith(t('場所不一定開放，以政府當時公告為準。'))))
+      expect(noted.map((e) => e.fields[0].value)).toEqual(['虛構國小'])
     }
     // 分頁靠標題判斷是不是同一區，標題不能互為開頭，否則兩種避難地點會混在一起
     const titles = buildSections(d, 'full').map((s) => s.title)
