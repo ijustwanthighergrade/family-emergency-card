@@ -14,6 +14,20 @@ export interface Located<T> {
   lng: number
 }
 
+/** 沒有可用座標的原因，順序即資料檔裡的代碼，必須和 tools/coords.mjs 的 ISSUE 相同 */
+export const ISSUES = ['missing', 'malformed', 'town', 'village', 'withheld'] as const
+export type Issue = (typeof ISSUES)[number]
+/** issue 有值時座標不能用來排序 */
+export interface Point<T> extends Located<T> {
+  issue: Issue | null
+}
+/** 資料檔裡的兩個數字：度 × 100000；緯度是 0 時沒有可用座標，另一個數字是原因 */
+export const toPoint = <T>(item: T, lat: number, lng: number): Point<T> =>
+  lat ? { item, lat: lat / 1e5, lng: lng / 1e5, issue: null } : { item, lat: 0, lng: 0, issue: ISSUES[lng] ?? 'missing' }
+
+/** 更新腳本寫進資料檔的各類筆數；area 是清單所列地區和地址不同，可能和其他類重複 */
+export type IssueCounts = Record<Issue | 'area', number>
+
 /** 誤差超過這個值就提醒順序可能不準 */
 export const POOR_ACCURACY = 1000
 const DEVICE_TIMEOUT = 15_000

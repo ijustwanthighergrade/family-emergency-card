@@ -3,6 +3,7 @@
  *
  *   npm run update:shelters                      從官方網址下載
  *   npm run update:shelters -- --from 檔案.csv   改讀已下載的檔案（下載日期取自檔案修改時間）
+ *   加上 --report 資料夾                          另外產生官方資料問題清單（CSV），供回報用
  *
  * 只取需要的欄位；「管理人姓名」「管理人電話」不會寫進資料檔，原始 CSV 也不會留在專案裡。
  * 任何檢查不通過就中止，舊資料不變。
@@ -10,8 +11,10 @@
 import { readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { pack, parsePoint, plausible, readVillages, reportRejected } from './coords.mjs'
+import { checkPoint, countIssues, describeIssues, ISSUE, pack, readVillages } from './coords.mjs'
+import { writeReport } from './report.mjs'
 import { parseCsv } from './tables.mjs'
+import { looksPersonal } from './update-air-raid.mjs'
 
 export const DATASET_PAGE = 'https://data.gov.tw/dataset/73242'
 const CSV_URL =
@@ -22,6 +25,7 @@ const USER_AGENT = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36
 
 const COL = { area: '縣市及鄉鎮市區', village: '村里', address: '避難收容處所地址', name: '避難收容處所名稱', hazards: '適用災害類別', lng: '經度', lat: '緯度' }
 const PHONE_COL = '管理人電話'
+const SERIAL_COL = '序號'
 
 /** 順序即資料檔裡的位元順序，必須和 src/shelters.ts 的 HAZARDS 相同 */
 export const HAZARDS = ['水災', '震災', '土石流', '海嘯', '核子事故', '坡地災害']
@@ -33,8 +37,8 @@ const COUNTIES = [
 const MAX = { name: 80, address: 150, village: 20 }
 
 /**
- * @typedef {[name: string, address: string, village: string, hazards: number, lat: number, lng: number]} ShelterRow 座標是度 × 100000，沒有就是 0
- * @typedef {{ downloadedOn: string, source: string, count: number, hazards: string[], counties: Record<string, Record<string, ShelterRow[]>> }} ShelterFile
+ * @typedef {[name: string, address: string, village: string, hazards: number, lat: number, lng: number]} ShelterRow 座標是度 × 100000；lat 是 0 時沒有可用座標，lng 是原因（見 coords.mjs 的 ISSUE）
+ * @typedef {{ downloadedOn: string, checkedOn: string, issues: import('./coords.mjs').Issues, source: string, count: number, hazards: string[], counties: Record<string, Record<string, ShelterRow[]>> }} ShelterFile
  */
 
 /** 資料裡夾雜換行、全形空白與不可見字元；只整理空白，不改文字 */
@@ -47,10 +51,10 @@ const byCode = (a, b) => (a < b ? -1 : a > b ? 1 : 0)
  * @param {string} downloadedOn YYYY-MM-DD
  * @param {number} previousCount 上一版筆數，用來察覺資料大量消失；沒有就填 0
  * @param {import('./coords.mjs').Villages} villages 官方村里界線，用來檢查座標
- * @param {string[]} [rejected] 座標不合理的場所會加進這裡，供人查看
+ * @param {{ checkedOn?: string, problems?: import('./report.mjs').Problem[] }} [options] checkedOn 是檢查座標的日期；有問題的場所會加進 problems
  * @returns {ShelterFile}
  */
-export function buildShelters(csv, downloadedOn, previousCount, villages, rejected = []) {
+export function buildShelters(csv, downloadedOn, previousCount, villages, { checkedOn = downloadedOn, problems = [] } = {}) {
   const fail = (msg) => {
     throw new Error(msg)
   }
@@ -58,7 +62,7 @@ export function buildShelters(csv, downloadedOn, previousCount, villages, reject
   if (csv.includes('\uFFFD')) fail('內容有無法辨識的字元，編碼可能不是 UTF-8。')
   const [header = [], ...rows] = parseCsv(csv)
   const names = header.map(clean)
-  const missing = [...Object.values(COL), PHONE_COL].filter((c) => !names.includes(c))
+  const missing = [...Object.values(COL), PHONE_COL, SERIAL_COL].filter((c) => !names.includes(c))
   if (missing.length) fail(`缺少欄位：${missing.join('、')}`)
   const at = (row, column) => clean(row[names.indexOf(column)])
 
@@ -71,8 +75,6 @@ export function buildShelters(csv, downloadedOn, previousCount, villages, reject
   const phones = new Set()
   const blank = { town: 0, address: 0, hazards: 0 }
   let count = 0
-  /** @type {Map<ShelterRow, [number, number] | null>} */
-  const points = new Map()
 
   rows.forEach((row, i) => {
     const where = `第 ${i + 1} 筆`
@@ -106,8 +108,11 @@ export function buildShelters(csv, downloadedOn, previousCount, villages, reject
     if (seen.has(key)) return
     seen.add(key)
     /** @type {ShelterRow} */
-    const entry = [name, address, village, mask, 0, 0]
-    points.set(entry, parsePoint([at(row, COL.lat), at(row, COL.lng)]))
+    const cells = [at(row, COL.lat), at(row, COL.lng)]
+    if (town && !villages[county]?.[town]) fail(`界線資料沒有${county}${town}，請先執行 node tools/update-villages.mjs。`)
+    const checked = checkPoint(cells, villages, { county, town, village, address })
+    if ((checked.issue !== null && checked.issue !== ISSUE.withheld) || checked.other) problems.push({ serial: at(row, SERIAL_COL), county, town, village, name: looksPersonal(name) ? '' : name, address, raw: cells.join(', '), ...checked })
+    const entry = [name, address, village, mask, ...pack(checked)]
     towns.set(town, [...(towns.get(town) ?? []), entry])
     count++
   })
@@ -120,21 +125,7 @@ export function buildShelters(csv, downloadedOn, previousCount, villages, reject
     if (n > rows.length * Number(limit)) fail(`${label}空白的有 ${n} 筆，超過容許範圍。`)
   }
 
-  let located = 0
-  for (const [county, towns] of areas) {
-    for (const [town, list] of towns) {
-      if (town && !villages[county]?.[town]) fail(`界線資料沒有${county}${town}，請先執行 node tools/update-villages.mjs。`)
-      for (const e of list) {
-        const p = points.get(e) ?? null
-        if (!plausible(p, villages[county], town, e[2])) {
-          if (p) rejected.push(`${county}${town}${e[2]} ${e[0]} ${e[1]} (${p.join(', ')})`)
-          continue
-        }
-        ;[e[4], e[5]] = pack(p)
-        located++
-      }
-    }
-  }
+  const located = [...areas.values()].flatMap((t) => [...t.values()].flat()).filter((e) => e[4]).length
   if (located < count * 0.9) fail(`只有 ${located} 筆有合理的座標（共 ${count} 筆）。`)
 
   const counties = Object.fromEntries(
@@ -149,11 +140,16 @@ export function buildShelters(csv, downloadedOn, previousCount, villages, reject
       ),
     ]),
   )
-  const file = { downloadedOn, source: DATASET_PAGE, count, hazards: HAZARDS, counties }
+  const issues = countIssues(villages, rowsOf(counties))
+  const file = { downloadedOn, checkedOn, issues, source: DATASET_PAGE, count, hazards: HAZARDS, counties }
   const text = JSON.stringify(file)
   if ([...phones].some((p) => text.includes(p))) fail('輸出內容出現管理人電話，已中止。')
   return file
 }
+
+/** @returns {{ county: string, town: string, address: string, lat: number, lng: number }[]} */
+const rowsOf = (counties) =>
+  Object.entries(counties).flatMap(([county, towns]) => Object.entries(towns).flatMap(([town, list]) => list.map(([, address, , , lat, lng]) => ({ county, town, address, lat, lng }))))
 
 /** 一處一行，更新時的差異才看得懂 */
 export function serialize(file) {
@@ -189,14 +185,17 @@ async function readPreviousCount(output) {
   return JSON.parse(raw).count
 }
 
-/** @param {{ from?: string, output?: string, villages?: string }} [options] */
-export async function update({ from, output = OUTPUT, villages } = {}) {
+/** @param {{ from?: string, output?: string, villages?: string, report?: string }} [options] */
+export async function update({ from, output = OUTPUT, villages, report } = {}) {
   const previous = await readPreviousCount(output)
   const { bytes, date } = await readSource(from)
   const csv = new TextDecoder('utf-8', { fatal: true }).decode(bytes)
-  /** @type {string[]} */
-  const rejected = []
-  const file = buildShelters(csv, taipeiDate(date), previous, await readVillages(villages), rejected)
+  /** @type {import('./report.mjs').Problem[]} */
+  const problems = []
+  const borders = await readVillages(villages)
+  const checkedOn = taipeiDate(new Date())
+  const file = buildShelters(csv, taipeiDate(date), previous, borders, { checkedOn, problems })
+  if (report) await writeReport(report, '收容處所', 73242, problems, borders, checkedOn)
   // 先寫暫存檔再改名：中途失敗也不會留下半份資料
   const temp = `${output}.tmp`
   try {
@@ -206,7 +205,7 @@ export async function update({ from, output = OUTPUT, villages } = {}) {
     await rm(temp, { force: true })
   }
   const located = Object.values(file.counties).flatMap((t) => Object.values(t).flat()).filter((r) => r[4]).length
-  return { count: file.count, located, previous, downloadedOn: file.downloadedOn, rejected }
+  return { count: file.count, located, previous, downloadedOn: file.downloadedOn, issues: file.issues }
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
@@ -216,9 +215,15 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     console.error('--from 後面要接 CSV 檔案路徑。')
     process.exit(1)
   }
-  update({ from }).then(
+  const j = process.argv.indexOf('--report')
+  const report = j < 0 ? undefined : process.argv[j + 1]
+  if (j >= 0 && !report) {
+    console.error('--report 後面要接資料夾路徑。')
+    process.exit(1)
+  }
+  update({ from, report }).then(
     (r) => {
-      reportRejected(r.rejected)
+      console.log(describeIssues(r.issues))
       console.log(`已更新：${r.count} 筆（原本 ${r.previous} 筆），有座標 ${r.located} 筆，下載日期 ${r.downloadedOn}。請檢查 git diff 後再提交。`)
     },
     (e) => {

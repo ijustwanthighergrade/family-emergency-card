@@ -1,8 +1,9 @@
 import { readFile } from 'node:fs/promises'
+import { isWithheld, otherArea } from '../src/area.mjs'
 
 /**
  * 官方座標的整理與檢查，供兩支更新腳本共用。
- * 缺漏、格式不明、超出台灣或不在所屬鄉鎮市區的，一律當成沒有座標，不猜。
+ * 缺漏、格式不明、超出台灣或不在所屬鄉鎮市區的，都不用來排序，並記下原因，不猜正確位置。
  */
 const inTaiwan = (lat, lng) => lat >= 21.8 && lat <= 26.5 && lng >= 118 && lng <= 122.3
 const DMS = /(\d+)\s*°\s*(\d+)\s*['′]\s*([\d.]+)\s*["″]*\s*[NE]?/g
@@ -24,11 +25,8 @@ export function parsePoint(cells) {
 /** @returns {Promise<Villages>} */
 export const readVillages = async (path = new URL('./villages.json', import.meta.url)) => JSON.parse(await readFile(path, 'utf8'))
 
-/** @param {string[]} rejected */
-export function reportRejected(rejected) {
-  console.log(`座標不在所屬鄉鎮市區或村里，當成沒有座標的有 ${rejected.length} 筆，前 20 筆：`)
-  for (const x of rejected.slice(0, 20)) console.log(`  ${x}`)
-}
+/** 沒有可用座標的原因。資料檔把它存在經度的位置（緯度是 0）；必須和 src/nearby.ts 的 ISSUES 相同。 */
+export const ISSUE = { missing: 0, malformed: 1, town: 2, village: 3, withheld: 4 }
 
 /** 界線簡化過、官方定位也有誤差，超出鄉鎮市區這麼多公里以內仍算合理 */
 export const TOWN_MARGIN_KM = 1
@@ -60,21 +58,67 @@ export function kmOutside([lat, lng], rings) {
   return inside ? 0 : best
 }
 
-/**
- * 座標是否落在所屬鄉鎮市區與村里。沒註明鄉鎮市區就看整個縣市；村里對不到（改名、缺字）就只看鄉鎮市區。
- * @param {[number, number] | null} point
- * @param {Villages[string]} county 這個縣市的界線
- * @param {string} town
- * @param {string} village
- */
-export function plausible(point, county, town, village) {
-  if (!point) return false
-  const towns = town ? [county[town]] : Object.values(county)
-  if (!towns.some((t) => t && Object.values(t).some((rings) => kmOutside(point, rings) <= TOWN_MARGIN_KM))) return false
-  const name = village.replaceAll('台', '臺')
-  const own = town && Object.hasOwn(county[town], name) && county[town][name]
-  return !own || kmOutside(point, own) <= VILLAGE_MARGIN_KM
+/** @type {WeakMap<Villages, Record<string, string[]>>} */
+const names = new WeakMap()
+/** @param {Villages} villages @returns {Record<string, string[]>} */
+function townNames(villages) {
+  const known = names.get(villages) ?? Object.fromEntries(Object.entries(villages).map(([c, t]) => [c, Object.keys(t)]))
+  names.set(villages, known)
+  return known
 }
 
-/** 存成整數（度 × 100000，約 1 公尺），檔案較小；沒有座標存 0 @returns {[number, number]} */
-export const pack = (point) => (point ? [Math.round(point[0] * 1e5), Math.round(point[1] * 1e5)] : [0, 0])
+/** 落在哪些範圍內就算合理；null 是合理 @returns {{ issue: number, km: number } | null} */
+function outside(point, county, town, village) {
+  const towns = town ? [county[town]] : Object.values(county)
+  const km = Math.min(...towns.flatMap((t) => Object.values(t).map((rings) => kmOutside(point, rings))))
+  if (km > TOWN_MARGIN_KM) return { issue: ISSUE.town, km }
+  const name = village.replaceAll('台', '臺')
+  // 界線檔也有空白名稱（未編定村里），不能拿沒填村里的場所去比
+  if (!town || !name || !Object.hasOwn(county[town], name)) return null
+  const far = kmOutside(point, county[town][name])
+  return far > VILLAGE_MARGIN_KM ? { issue: ISSUE.village, km: far } : null
+}
+
+/**
+ * 檢查一筆官方座標。沒註明鄉鎮市區就看整個縣市；村里對不到（改名、缺字）就只看鄉鎮市區。
+ * 清單所列地區和地址不同時，符合其中一個就不算座標有誤。
+ * @param {string[]} cells 官方的座標欄；沒有座標欄就是空陣列
+ * @param {Villages} villages
+ * @param {{ county: string, town: string, village: string, address: string }} s
+ * @returns {{ point: [number, number] | null, issue: number | null, km: number | null, other: { county: string, town: string } | null }}
+ *   point 是讀到的座標（有問題時也保留，供回報用）；issue 是 null 才能拿來排序
+ */
+export function checkPoint(cells, villages, s) {
+  const names = townNames(villages)
+  const other = otherArea(names, s)
+  const none = (issue) => ({ point: null, issue, km: null, other })
+  if (isWithheld(s.address)) return none(ISSUE.withheld)
+  if (!/\d/.test(cells.join(''))) return none(ISSUE.missing)
+  const point = parsePoint(cells)
+  // 整數度的誤差有數十公里，就算剛好落在界線內也不能用
+  if (!point || point.some(Number.isInteger)) return none(ISSUE.malformed)
+  const problem = outside(point, villages[s.county], s.town, s.village)
+  if (!problem || (other && !outside(point, villages[other.county], other.town, ''))) return { point, issue: null, km: null, other }
+  return { point, ...problem, other }
+}
+
+/** 存成整數（度 × 100000，約 1 公尺），檔案較小；沒有可用座標就存 0 與原因 @returns {[number, number]} */
+export const pack = ({ point, issue }) => (point && issue === null ? [Math.round(point[0] * 1e5), Math.round(point[1] * 1e5)] : [0, issue ?? ISSUE.missing])
+
+/** @typedef {{ missing: number, malformed: number, town: number, village: number, withheld: number, area: number }} Issues 各類筆數；area 是清單所列地區和地址不同，可能和其他類重複 */
+
+/** @param {Villages} villages @param {Iterable<{ county: string, town: string, address: string, lat: number, lng: number }>} rows @returns {Issues} */
+export function countIssues(villages, rows) {
+  const names = townNames(villages)
+  const n = { missing: 0, malformed: 0, town: 0, village: 0, withheld: 0, area: 0 }
+  const kinds = /** @type {(keyof typeof ISSUE)[]} */ (Object.keys(ISSUE))
+  for (const r of rows) {
+    if (!r.lat) n[kinds[r.lng]]++
+    if (otherArea(names, r)) n.area++
+  }
+  return n
+}
+
+/** @param {Issues} n */
+export const describeIssues = (n) =>
+  `沒有座標 ${n.missing}、不完整或超出台灣 ${n.malformed}、不在鄉鎮市區內 ${n.town}、離村里較遠 ${n.village}、不公開 ${n.withheld}；地區和地址不同 ${n.area}`

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { t, type Key } from '../i18n'
-import { byDistance, locate, POOR_ACCURACY, roughly, type LocateError, type Located, type Position } from '../nearby'
+import { byDistance, locate, POOR_ACCURACY, roughly, type LocateError, type Located, type Position, type Issue } from '../nearby'
 
 const PAGE = 20
 const ERRORS: Record<LocateError, Key> = {
@@ -98,8 +98,8 @@ export function focusItem(list: HTMLUListElement | null, n: number) {
 export function NearbyList<T>(props: {
   at: Position
   items: readonly Located<T>[]
-  /** 沒有座標、所以排不進來的筆數 */
-  unlocated: number
+  /** 沒有可用座標、所以排不進來的筆數 */
+  issues: Record<Issue, number>
   /** 哪些縣市不會出現 */
   absent?: ReactNode
   testId: string
@@ -109,7 +109,8 @@ export function NearbyList<T>(props: {
   onToggle: (item: T, on: boolean) => void
   children: (item: T) => ReactNode
 }) {
-  const { at, items, itemKey, picked, full } = props
+  const { at, items, itemKey, picked, full, issues: n } = props
+  const doubtful = n.malformed + n.town + n.village
   const [limit, setLimit] = useState(PAGE)
   const list = useRef<HTMLUListElement>(null)
   const focusRow = useRef<number | null>(null)
@@ -124,7 +125,9 @@ export function NearbyList<T>(props: {
     <>
       <p>{t('距離是直線距離，不是步行距離，也不代表能走到、安全或有開放。')} {t('官方座標可能有誤，請核對地址。')}</p>
       {props.absent && <p className="field-warning">{props.absent}</p>}
-      {props.unlocated > 0 && <p className="hint">{t('另有 {0} 筆沒有座標，請用縣市查找。', props.unlocated)}</p>}
+      {n.missing > 0 && <p className="hint">{t('官方沒有提供座標的有 {0} 筆，沒有列入排序，請用縣市查找。', n.missing)}</p>}
+      {doubtful > 0 && <p className="hint">{t('官方座標可能有誤的有 {0} 筆，沒有列入排序，請用縣市查找。', doubtful)}</p>}
+      {n.withheld > 0 && <p className="hint">{t('官方不公開位置的有 {0} 筆，沒有列入排序。', n.withheld)}</p>}
       <p role="status">{t('共 {0} 處，目前列出 {1} 處。', sorted.length, shown.length)}</p>
       <ul className="shelter-list" data-testid={props.testId} ref={list}>
         {shown.map(({ item, meters }) => {

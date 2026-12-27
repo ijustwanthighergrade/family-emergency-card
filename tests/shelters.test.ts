@@ -3,9 +3,11 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { TEXT_LIMITS } from '../src/model'
-import { fullAddress, HAZARDS, loadShelters, shelterKey, locatedShelters, sheltersIn, type OfficialShelter } from '../src/shelters'
+import { fullAddress, HAZARDS, loadShelters, shelterKey, allShelterPoints, locatedShelters, otherArea, sheltersIn, type OfficialShelter } from '../src/shelters'
 import { parseCsv } from '../tools/tables.mjs'
-import { kmOutside, readVillages } from '../tools/coords.mjs'
+import { countIssues, ISSUE, kmOutside, readVillages } from '../tools/coords.mjs'
+import type { Problem } from '../tools/report.mjs'
+import { ISSUES } from '../src/nearby'
 import { byDistance } from '../src/nearby'
 import { buildShelters, HAZARDS as TOOL_HAZARDS, update } from '../tools/update-shelters.mjs'
 
@@ -47,10 +49,51 @@ describe('專案內的官方清單', async () => {
   it('有座標的都在所屬縣市內；臺北車站附近不會出現高雄的場所', async () => {
     const villages = await readVillages()
     const located = locatedShelters(data)
-    const outside = located.filter((x) => !Object.values(villages[x.item.county]).some((t) => Object.values(t).some((r) => kmOutside([x.lat, x.lng], r) <= 1)))
+    const outside = located.filter((x) => !Object.values(villages[(otherArea(x.item) ?? x.item).county]).some((t) => Object.values(t).some((r) => kmOutside([x.lat, x.lng], r) <= 1)))
     expect(outside.map((x) => x.item)).toEqual([])
     const near = byDistance({ lat: 25.0478, lng: 121.517, accuracy: 10 }, located).slice(0, 50)
     expect([...new Set(near.map((x) => x.item.county))].sort()).toEqual(['新北市', '臺北市'])
+  })
+})
+
+describe('官方資料的問題', async () => {
+  const data = await loadShelters()
+  const points = allShelterPoints(data)
+  const find = (name: string) => points.find((x) => x.item.name === name)!
+
+  it('各類筆數由資料算出來，加起來就是沒列入排序的筆數', async () => {
+    expect(ISSUES).toEqual(Object.keys(ISSUE))
+    for (const k of ISSUES) expect(points.filter((x) => x.issue === k)).toHaveLength(data.issues[k])
+    expect(points.filter((x) => otherArea(x.item))).toHaveLength(data.issues.area)
+    expect(countIssues(await readVillages(), points.map((x) => ({ ...x.item, lat: x.lat, lng: ISSUE[x.issue ?? 'missing'] })))).toEqual(data.issues)
+    expect(data.checkedOn).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+  })
+  it.each(['台北世貿一館', '台北市世貿三館', '南港展覽館', '復興崗營區'])('%s：清單列在基隆，地址在臺北，座標沒有問題', (name) => {
+    const { item, issue } = find(name)
+    expect([item.county, otherArea(item)?.county, issue]).toEqual(['基隆市', '臺北市', null])
+    expect(fullAddress(item)).toBe(item.address)
+  })
+  it('官方不公開位置的不當成錯誤，也不輸出座標', () => {
+    const p = find('空軍第737戰術戰鬥機聯隊')
+    expect(p).toMatchObject({ issue: 'withheld', lat: 0, lng: 0 })
+    expect(fullAddress(p.item)).toBe('營區位置恕不敘明')
+  })
+})
+
+describe('清單所列地區和地址', () => {
+  it.each<[string, string, string, object | null, string]>([
+    ['基隆市', '中正區', '100台北市信義區虛構路1號', { county: '臺北市', town: '信義區' }, '100台北市信義區虛構路1號'],
+    ['臺東縣', '卑南鄉', '台東市虛構路1號', { county: '臺東縣', town: '臺東市' }, '臺東縣 台東市虛構路1號'],
+    ['臺北市', '中正區', '中山區虛構路1號', { county: '臺北市', town: '中山區' }, '臺北市 中山區虛構路1號'],
+    ['臺北市', '中正區', '中正區虛構路1號', null, '臺北市 中正區虛構路1號'],
+    ['臺北市', '中正區', '臺北市中正區虛構路1號', null, '臺北市中正區虛構路1號'],
+    ['臺北市', '中正區', '中山區一路1號', null, '臺北市中正區 中山區一路1號'],
+    ['臺北市', '', '中山區虛構路1號', null, '臺北市 中山區虛構路1號'],
+    ['桃園市', '中壢區', '中壢市虛構路1號', null, '桃園市中壢區 中壢市虛構路1號'],
+    ['toString', '中壢區', '1號', null, 'toString中壢區 1號'],
+  ])('%s%s｜%s', (county, town, address, other, shown) => {
+    expect(otherArea({ county, town, address })).toEqual(other)
+    expect(fullAddress({ county, town, village: '', address })).toBe(shown)
   })
 })
 
@@ -74,7 +117,7 @@ const HAN = [...'甲乙丙丁戊己庚辛壬癸子丑寅卯辰巳']
 /** 虛構的 5,500 筆：22 縣市 × 16 區 */
 const rows = () =>
   Array.from({ length: 5500 }, (_, i) => [
-    String(i + 1), `${COUNTIES[i % 22]}${HAN[Math.floor(i / 22) % 16]}區`, '虛構里', `虛構路${i}號`, '121', '24', `虛構場所${i}`, '', '10', '"水災,震災"', '虛構管理人', '00-00000000', '是', '否', '是',
+    String(i + 1), `${COUNTIES[i % 22]}${HAN[Math.floor(i / 22) % 16]}區`, '虛構里', `虛構路${i}號`, '121.001', '24.001', `虛構場所${i}`, '', '10', '"水災,震災"', '虛構管理人', '00-00000000', '是', '否', '是',
   ])
 /** 每一區都是同一個方塊：北緯 23.98–24.02、東經 120.98–121.02 */
 const SQUARE = [239800, 1209800, 239800, 1210200, 240200, 1210200, 240200, 1209800]
@@ -99,20 +142,20 @@ describe('更新腳本', () => {
     expect(f.count).toBe(5500)
     expect(JSON.stringify(f)).not.toMatch(/虛構管理人|00-00000000/)
     expect(JSON.stringify(f)).toContain('虛構 場所 一')
-    expect(f.counties['基隆市']['甲區'][0]).toEqual(['虛構場所0', '虛構路0號', '虛構里', 3, 2400000, 12100000])
+    expect(f.counties['基隆市']['甲區'][0]).toEqual(['虛構場所0', '虛構路0號', '虛構里', 3, 2400100, 12100100])
   })
-  it('缺漏、超出台灣或離同區其他場所太遠的座標都當成沒有', () => {
+  it('缺漏、超出台灣或離同區其他場所太遠的座標分別記下原因', () => {
     const f = buildShelters(edit((r) => {
       r[0][4] = r[0][5] = ''
       r[1][4] = '139.7'
       r[2][5] = '22.6'
     }), '2026-12-27', 0, VILLAGES)
     const of = (i: number) => Object.values(f.counties).flatMap((t) => Object.values(t).flat()).find((x) => x[0] === `虛構場所${i}`)!.slice(4)
-    expect([0, 1, 2, 3].map(of)).toEqual([[0, 0], [0, 0], [0, 0], [2400000, 12100000]])
+    expect([0, 1, 2, 3].map(of)).toEqual([[0, ISSUE.missing], [0, ISSUE.malformed], [0, ISSUE.town], [2400100, 12100100]])
   })
   it('一區只有一筆而且錯，或整區都錯，都不會被當成合理', () => {
     const [few, all] = ['基隆市甲區', '臺北市甲區']
-    const rejected: string[] = []
+    const problems: Problem[] = []
     const f = buildShelters(edit((r) => {
       let seen = false
       for (const x of r) {
@@ -120,11 +163,11 @@ describe('更新腳本', () => {
         if (x[1] === few || x[1] === all) [x[4], x[5]] = ['120.3', '22.6']
         seen ||= x[1] === few
       }
-    }), '2026-12-27', 0, VILLAGES, rejected)
-    expect(f.counties['基隆市']['甲區'].map((x) => x.slice(4))).toEqual([[0, 0]])
+    }), '2026-12-27', 0, VILLAGES, { problems })
+    expect(f.counties['基隆市']['甲區'].map((x) => x.slice(4))).toEqual([[0, ISSUE.town]])
     expect(f.counties['臺北市']['甲區'].length).toBeGreaterThan(10)
     expect(f.counties['臺北市']['甲區'].every((x) => x[4] === 0)).toBe(true)
-    expect(rejected).toHaveLength(1 + f.counties['臺北市']['甲區'].length)
+    expect(problems).toHaveLength(1 + f.counties['臺北市']['甲區'].length)
   })
   it('界線資料沒有的鄉鎮市區要求先更新界線', () =>
     expect(() => buildShelters(edit((r) => (r[0][1] = '基隆市虛構區')), '2026-12-27', 0, VILLAGES)).toThrow('update-villages'))

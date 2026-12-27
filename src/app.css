@@ -243,6 +243,14 @@ footer {
 .guidance li {
   margin-bottom: 0.25rem;
 }
+.known-issues {
+  margin: 0.75rem 0;
+}
+.known-issues ul {
+  margin: 0;
+  padding-left: 1.25rem;
+}
+.known-issues summary,
 .guidance summary {
   align-content: center;
   color: var(--navy);

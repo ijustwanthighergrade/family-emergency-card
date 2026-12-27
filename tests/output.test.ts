@@ -84,6 +84,16 @@ describe('避難地點', () => {
     const none = buildSections({ ...withAirRaid(), airRaidShelters: [] }, 'full')
     expect(get(none, AIR)).toBeUndefined()
   })
+  it('清單所列地區和地址不同時兩個都印，地址不接上錯的地區', () => {
+    const d = withShelters()
+    d.shelters = [{ ...d.shelters[0], county: '基隆市', town: '中正區', village: '中正里', address: '台北市信義區虛構路1號' }]
+    for (const v of ['full', 'compact'] as const) {
+      const s = buildSections({ ...d, sheltersInCompact: true }, v).find((x) => x.title.startsWith('避難收容處所'))!
+      const text = s.entries[0].fields.map((f) => `${f.label}：${f.value}`).join('\n')
+      expect(text).toContain('地址：台北市信義區虛構路1號\n官方清單所列地區：基隆市\n地址寫的地區（和清單不同，請向公所確認）：臺北市')
+      expect(text).not.toContain('座標')
+    }
+  })
   it('官方沒寫地址或災害類別時照實說明', () => {
     const e = get(buildSections(withShelters(), 'full'), OFFICIAL).entries[1]
     expect(e.fields.map((f) => f.value)).toEqual(['虛構活動中心', '官方資料沒有地址', '官方資料未註明'])

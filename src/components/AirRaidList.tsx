@@ -1,8 +1,8 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import {
   AIR_RAID_MB,
-  airRaidIn,
   airRaidKey,
+  airRaidPoints,
   airRaidTitle,
   dateText,
   isOld,
@@ -15,17 +15,19 @@ import {
 import { getLang, t } from '../i18n'
 import { COUNT_LIMITS, newId } from '../model'
 import { fullAddress, hasMissingChar, own } from '../shelters'
+import type { Issue } from '../nearby'
 import type { EditorProps } from './Editor'
 import { TextField, useListFocus } from './Fields'
 import { focusItem, LocationPanel, NearbyList, type LocationControl } from './NearbySort'
 import { NO_TOWN, SelectField, ZH } from './SelectField'
+import { AreaIssue, KnownIssues, PointIssue } from './SourceIssues'
 
 /** 一個鄉鎮市區可能有數千處，一次只畫這麼多，手機才不會卡住 */
 const PAGE = 30
 const QUERY_MAX = 40
 
 /** 勾選清單與已選清單共用，兩邊看到的內容才會一致。沒有名稱時照實顯示類別或地址。 */
-function AirRaidText({ s }: { s: OfficialAirRaid }) {
+function AirRaidText({ s, issue }: { s: OfficialAirRaid; issue?: Issue | null }) {
   const title = airRaidTitle(s)
   return (
     <span className="shelter-text">
@@ -48,6 +50,8 @@ function AirRaidText({ s }: { s: OfficialAirRaid }) {
           <span lang={ZH}>{s.note}</span>
         </span>
       )}
+      <AreaIssue s={s} />
+      <PointIssue issue={issue} s={s} />
     </span>
   )
 }
@@ -70,6 +74,18 @@ function Source({ s }: { s: Pick<OfficialAirRaid, 'agency' | 'dataset' | 'date' 
   )
 }
 
+/** 官方清單整份沒有座標的縣市 */
+function NoCoordinates({ list }: { list: AirRaidData }) {
+  const counties = Object.keys(list.counties).filter((c) => !list.counties[c].located)
+  if (!counties.length) return null
+  return (
+    <p className="hint">
+      {t('{0}：', t('這些縣市的官方清單整份沒有座標，請用縣市查找'))}
+      <span lang={ZH}>{counties.join('、')}</span>
+    </p>
+  )
+}
+
 function Picker({ list, data, update, location }: { list: AirRaidData; location: LocationControl } & Pick<EditorProps, 'data' | 'update'>) {
   const [county, setCounty] = useState('')
   const [town, setTown] = useState('')
@@ -88,7 +104,9 @@ function Picker({ list, data, update, location }: { list: AirRaidData; location:
   const source = own(list.counties, county)
   const reason = own(list.unavailable, county)
   const townKey = town === NO_TOWN ? '' : town
-  const matched = town ? searchAirRaid(airRaidIn(list, county, townKey, village || undefined), query) : []
+  const points = town ? airRaidPoints(list, county, townKey, village || undefined) : []
+  const issues = new Map(points.map((p) => [p.item, p.issue]))
+  const matched = searchAirRaid(points.map((p) => p.item), query)
   const shown = matched.slice(0, limit)
   const picked = new Set(data.airRaidPicked.map(airRaidKey))
   const full = data.airRaidPicked.length >= COUNT_LIMITS.airRaidPicked
@@ -109,7 +127,6 @@ function Picker({ list, data, update, location }: { list: AirRaidData; location:
   }
 
   const located = useMemo(() => locatedAirRaid(list), [list])
-  const absent = [...Object.keys(list.unavailable), ...Object.keys(list.counties).filter((c) => !list.counties[c].located)]
   const intro = (
     <>
       {getLang() !== 'zh' && (
@@ -124,14 +141,15 @@ function Picker({ list, data, update, location }: { list: AirRaidData; location:
       <>
         {intro}
         {full && <p className="field-warning">{t('已達 {0} 筆上限。', COUNT_LIMITS.airRaidPicked)}</p>}
+        <NoCoordinates list={list} />
         <NearbyList
           at={location.state.at}
           items={located}
-          unlocated={list.count - located.length}
+          issues={list.issues}
           absent={
             <>
-              {t('{0}：', t('這些縣市沒有可用的清單或座標，不會出現在下面，不代表附近沒有'))}
-              <span lang={ZH}>{absent.join('、')}</span>
+              {t('{0}：', t('這些縣市沒有可用的清單，不會出現在下面，不代表附近沒有'))}
+              <span lang={ZH}>{Object.keys(list.unavailable).join('、')}</span>
             </>
           }
           testId="air-raid-nearby"
@@ -237,7 +255,7 @@ function Picker({ list, data, update, location }: { list: AirRaidData; location:
               <li key={key}>
                 <label className="check">
                   <input type="checkbox" checked={on} disabled={full && !on} onChange={(e) => toggle(s, e.target.checked)} />
-                  <AirRaidText s={s} />
+                  <AirRaidText s={s} issue={issues.get(s)} />
                 </label>
               </li>
             )
@@ -273,8 +291,11 @@ export function AirRaidList({ data, update, announce, location }: Pick<EditorPro
       () => setState({ kind: 'failed' }),
     )
   }
-  const outdated = (s: OfficialAirRaid) =>
-    state.kind === 'open' && !airRaidIn(state.list, s.county, s.town, s.village).some((x) => airRaidKey(x) === airRaidKey(s))
+  // 座標的問題不存進草稿與備份，清單打開時才查得到
+  const inList = useMemo(
+    () => new Map(state.kind !== 'open' ? [] : data.airRaidPicked.map((s) => [s.id, airRaidPoints(state.list, s.county, s.town, s.village).find((x) => airRaidKey(x.item) === airRaidKey(s))])),
+    [state, data.airRaidPicked],
+  )
 
   return (
     <div ref={focus.ref} role="group" aria-labelledby={title}>
@@ -284,11 +305,11 @@ export function AirRaidList({ data, update, announce, location }: Pick<EditorPro
         <ul className="shelter-list" data-testid="picked-air-raid" aria-label={t('已選的防空避難處所')}>
           {data.airRaidPicked.map((s) => (
             <li key={s.id} data-row={s.id} tabIndex={-1} aria-label={airRaidTitle(s)}>
-              <AirRaidText s={s} />
+              <AirRaidText s={s} issue={inList.get(s.id)?.issue} />
               <span className="shelter-text">
                 <Source s={s} />
               </span>
-              {outdated(s) && (
+              {state.kind === 'open' && !inList.get(s.id) && (
                 <p className="field-warning">{t('注意：這一處和目前的官方清單不一致，可能已更新或移除。請刪除後重新挑選。')}</p>
               )}
               <button
@@ -339,7 +360,14 @@ export function AirRaidList({ data, update, announce, location }: Pick<EditorPro
           )}
         </p>
       )}
-      {state.kind === 'open' && <Picker list={state.list} data={data} update={update} location={location} />}
+      {state.kind === 'open' && (
+        <>
+          <KnownIssues total={state.list.count} counts={state.list.issues} checkedOn={state.list.checkedOn}>
+            <NoCoordinates list={state.list} />
+          </KnownIssues>
+          <Picker list={state.list} data={data} update={update} location={location} />
+        </>
+      )}
       {(state.kind === 'open' || data.airRaidPicked.length > 0) && (
         <p className="hint">
           {t('資料來自政府資料開放平臺，依政府資料開放授權條款第 1 版使用。')} {t('場所不一定開放，以政府當時公告為準。')}

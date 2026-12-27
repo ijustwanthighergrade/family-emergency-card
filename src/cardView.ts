@@ -1,7 +1,7 @@
 import { dateText, isOld } from './airRaid'
 import { getLang, t } from './i18n'
 import { airRaidHasContent, CARE_FIELDS, careHasContent, contactHasContent, memberLabel, memberText, type CardData } from './model'
-import { fullAddress, hasMissingChar } from './shelters'
+import { fullAddress, hasMissingChar, otherArea } from './shelters'
 
 /** 卡片的中介結構。預覽、列印、離線 HTML 都由這裡產生，確保三者內容一致。 */
 export type Variant = 'full' | 'compact'
@@ -51,6 +51,14 @@ function withNote(section: Section, note: string, compact: boolean): Section {
   if (!compact) return { ...section, note }
   const last = section.entries[section.entries.length - 1]
   return { ...section, entries: [...section.entries.slice(0, -1), { ...last, fields: [...last.fields, { value: note }] }] }
+}
+
+/** 清單所列地區和地址不同時兩個都印，並請使用者確認。座標不印在卡片上，所以座標的問題也不印。 */
+function areaFields(s: Parameters<typeof otherArea>[0]): Field[] {
+  const other = otherArea(s)
+  if (!other) return []
+  const [listed, stated] = other.county === s.county ? [s.county + s.town, other.county + other.town] : [s.county, other.county]
+  return [field(t('官方清單所列地區'), listed, { zh: true }), field(t('地址寫的地區（和清單不同，請向公所確認）'), stated, { zh: true })]
 }
 
 export function buildSections(data: CardData, variant: Variant): Section[] {
@@ -108,6 +116,7 @@ export function buildSections(data: CardData, variant: Variant): Section[] {
         // 小卡空間有限，有名稱時就不再列類別
         ...(s.kind && !(compact && s.name) ? [field(t('類別'), s.kind, { zh: true })] : []),
         s.address ? field(t('地址'), fullAddress(s), { zh: true }) : { label: t('地址'), value: t('官方資料沒有地址'), missing: true },
+        ...areaFields(s),
         ...(s.note ? [field(t('官方備註'), s.note, { zh: true })] : []),
         field(t('來源機關'), s.agency, { zh: true }),
         { label: t('資料日期'), value: isOld(s) ? t('{0}（較舊，請再確認）', dateText(s)) : dateText(s) },
@@ -147,6 +156,7 @@ export function buildSections(data: CardData, variant: Variant): Section[] {
           fields: [
             field(t('名稱'), s.name, { zh: true }),
             s.address ? field(t('地址'), fullAddress(s), { zh: true }) : { label: t('地址'), value: t('官方資料沒有地址'), missing: true },
+            ...areaFields(s),
             { label: t('適用災害'), value: s.hazards.map((h) => t(h)).join(t('、')) || t('官方資料未註明') },
           ],
         })),
