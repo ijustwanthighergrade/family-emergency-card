@@ -11,7 +11,7 @@ Catat nomor telepon keluarga, titik kumpul, dan kebutuhan perawatan, lalu cetak 
 ## Cara memakai
 
 1. Buka alat ini dan pilih bahasa di bagian atas halaman.
-2. Isi anggota keluarga, kontak darurat, dan titik kumpul. Kebutuhan perawatan dan daftar persiapan boleh dilewati.
+2. Isi anggota keluarga, kontak darurat, dan titik kumpul. Kebutuhan perawatan boleh dilewati.
 
    <img src="docs/images/id-fill.png" alt="Mengisi anggota keluarga" width="640">
 
@@ -19,11 +19,15 @@ Catat nomor telepon keluarga, titik kumpul, dan kebutuhan perawatan, lalu cetak 
 
    <img src="docs/images/id-shelters.png" alt="Daftar tempat berlindung menurut jarak garis lurus" width="300">
 
-4. Buka “Pratinjau, cetak & unduh”. Pilih versi lengkap (A4) atau versi saku, lalu cetak atau simpan.
+4. Siapkan barang di langkah 5. Barang dikelompokkan menurut kategori. Pilih yang Anda perlukan, centang jika sudah siap, dan tambahkan barang sendiri. Barang yang disarankan berasal dari Kementerian Pertahanan Nasional.
+
+   <img src="docs/images/id-checklist.png" alt="Daftar persiapan menurut kategori" width="640">
+
+5. Buka “Pratinjau, cetak & unduh”. Pilih versi lengkap (A4) atau versi saku, lalu cetak atau simpan.
 
    <img src="docs/images/id-preview.png" alt="Pratinjau, cetak, dan unduh" width="640">
 
-5. Bicarakan dengan keluarga, dan periksa kembali secara berkala.
+6. Bicarakan dengan keluarga, dan periksa kembali secara berkala.
 
 ## Privasi
 
@@ -34,7 +38,7 @@ Catat nomor telepon keluarga, titik kumpul, dan kebutuhan perawatan, lalu cetak 
 
 ## Harap diperhatikan
 
-- Daftar tempat berlindung berasal dari data terbuka pemerintah. Sebagian alamat, koordinat, atau tanggal mungkin salah atau lama, dan beberapa daerah tidak punya daftar yang bisa dipakai. Periksa alamatnya sebelum mengandalkannya.
+- Daftar tempat berlindung berasal dari data terbuka pemerintah. Sebagian alamat, koordinat, atau tanggal mungkin salah atau lama, dan beberapa daerah tidak punya daftar yang bisa dipakai. Periksa alamatnya sebelum mengandalkannya. Data yang kami temukan mungkin salah diberi keterangan di daftar.
 - Tempat yang tercantum belum tentu dibuka. Ikuti pengumuman pemerintah saat itu. Jarak garis lurus bukan jarak jalan kaki dan tidak berarti rutenya aman.
 - Terjemahan ini belum diperiksa oleh penutur asli. Jika berbeda dengan versi bahasa Mandarin, ikuti versi bahasa Mandarin dan informasi resmi.
 - Situs ini mungkin tidak bisa dibuka tanpa internet. Cetak atau unduh kartu Anda lebih dulu.

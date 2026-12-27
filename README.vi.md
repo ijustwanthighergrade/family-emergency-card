@@ -11,7 +11,7 @@ Ghi lại số điện thoại của gia đình, điểm hẹn và nhu cầu ch�
 ## Cách dùng
 
 1. Mở công cụ và chọn ngôn ngữ ở đầu trang.
-2. Điền thành viên gia đình, người liên lạc khẩn cấp và điểm hẹn. Nhu cầu chăm sóc và danh sách chuẩn bị không bắt buộc.
+2. Điền thành viên gia đình, người liên lạc khẩn cấp và điểm hẹn. Nhu cầu chăm sóc không bắt buộc.
 
    <img src="docs/images/vi-fill.png" alt="Điền thành viên gia đình" width="640">
 
@@ -19,11 +19,15 @@ Ghi lại số điện thoại của gia đình, điểm hẹn và nhu cầu ch�
 
    <img src="docs/images/vi-shelters.png" alt="Danh sách nơi trú ẩn theo khoảng cách đường thẳng" width="300">
 
-4. Mở “Xem trước, in & tải xuống”. Chọn bản đầy đủ (A4) hoặc bản bỏ túi, rồi in hoặc lưu lại.
+4. Chuẩn bị đồ dùng ở bước 5. Các món được nhóm theo loại. Chọn những món bạn cần, đánh dấu khi đã chuẩn bị xong và thêm món của riêng bạn. Các món gợi ý lấy từ Bộ Quốc phòng.
+
+   <img src="docs/images/vi-checklist.png" alt="Danh sách chuẩn bị theo loại" width="640">
+
+5. Mở “Xem trước, in & tải xuống”. Chọn bản đầy đủ (A4) hoặc bản bỏ túi, rồi in hoặc lưu lại.
 
    <img src="docs/images/vi-preview.png" alt="Xem trước, in và tải xuống" width="640">
 
-5. Trao đổi với gia đình và kiểm tra lại định kỳ.
+6. Trao đổi với gia đình và kiểm tra lại định kỳ.
 
 ## Quyền riêng tư
 
@@ -34,7 +38,7 @@ Ghi lại số điện thoại của gia đình, điểm hẹn và nhu cầu ch�
 
 ## Lưu ý
 
-- Danh sách nơi trú ẩn lấy từ dữ liệu mở của chính phủ. Một số địa chỉ, tọa độ hoặc ngày tháng có thể sai hoặc cũ, và vài địa phương không có danh sách dùng được. Hãy kiểm tra địa chỉ trước khi dựa vào.
+- Danh sách nơi trú ẩn lấy từ dữ liệu mở của chính phủ. Một số địa chỉ, tọa độ hoặc ngày tháng có thể sai hoặc cũ, và vài địa phương không có danh sách dùng được. Hãy kiểm tra địa chỉ trước khi dựa vào. Những mục chúng tôi phát hiện có thể sai được ghi chú trong danh sách.
 - Nơi có trong danh sách chưa chắc đang mở. Hãy theo thông báo của chính quyền vào lúc đó. Khoảng cách đường thẳng không phải quãng đường đi bộ và không có nghĩa là đường đi an toàn.
 - Bản dịch này chưa được người bản ngữ kiểm tra. Nếu khác với bản tiếng Trung, hãy theo bản tiếng Trung và thông tin chính thức.
 - Trang web có thể không mở được khi không có mạng. Hãy in hoặc tải thẻ trước.

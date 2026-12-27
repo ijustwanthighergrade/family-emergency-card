@@ -11,7 +11,7 @@ Write down your family’s phone numbers, meeting places and care needs, then pr
 ## How to use
 
 1. Open the tool and choose your language at the top of the page.
-2. Fill in family members, emergency contacts and meeting places. Care needs and the checklist are optional.
+2. Fill in family members, emergency contacts and meeting places. Care needs are optional.
 
    <img src="docs/images/en-fill.png" alt="Filling in family members" width="640">
 
@@ -19,11 +19,15 @@ Write down your family’s phone numbers, meeting places and care needs, then pr
 
    <img src="docs/images/en-shelters.png" alt="Shelter list sorted by straight-line distance" width="300">
 
-4. Open “Preview, print & download”. Choose the full version (A4) or the pocket version, then print it or save it.
+4. Prepare your supplies in step 5. Items are grouped by category. Choose the ones you need, tick them when they are ready, and add your own. Suggested items come from the Ministry of National Defense.
+
+   <img src="docs/images/en-checklist.png" alt="Checklist grouped by category" width="640">
+
+5. Open “Preview, print & download”. Choose the full version (A4) or the pocket version, then print it or save it.
 
    <img src="docs/images/en-preview.png" alt="Preview, print and download" width="640">
 
-5. Discuss it with your family, and check it again regularly.
+6. Discuss it with your family, and check it again regularly.
 
 ## Privacy
 
@@ -34,7 +38,7 @@ Write down your family’s phone numbers, meeting places and care needs, then pr
 
 ## Please note
 
-- Shelter lists come from government open data. Some addresses, coordinates or dates may be wrong or old, and a few counties have no usable list. Check the address before you rely on it.
+- Shelter lists come from government open data. Some addresses, coordinates or dates may be wrong or old, and a few counties have no usable list. Check the address before you rely on it. Entries with a possible error that we found are labelled in the list.
 - A listed place may not be open. Follow government announcements at the time. Straight-line distance is not walking distance and does not mean a route is safe.
 - This translation has not been checked by a native speaker. If it differs from the Chinese version, follow the Chinese version and official information.
 - The website itself may not open without internet. Print or download your card beforehand.

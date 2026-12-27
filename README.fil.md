@@ -11,7 +11,7 @@ Isulat ang mga numero ng telepono ng pamilya, tagpuan, at pangangailangan sa pag
 ## Paano gamitin
 
 1. Buksan ang tool at piliin ang wika sa itaas ng page.
-2. Ilagay ang mga miyembro ng pamilya, emergency contact, at tagpuan. Opsyonal ang pangangailangan sa pag-aalaga at ang checklist.
+2. Ilagay ang mga miyembro ng pamilya, emergency contact, at tagpuan. Opsyonal ang pangangailangan sa pag-aalaga.
 
    <img src="docs/images/fil-fill.png" alt="Paglalagay ng mga miyembro ng pamilya" width="640">
 
@@ -19,11 +19,15 @@ Isulat ang mga numero ng telepono ng pamilya, tagpuan, at pangangailangan sa pag
 
    <img src="docs/images/fil-shelters.png" alt="Listahan ng shelter ayon sa tuwid na distansya" width="300">
 
-4. Buksan ang “I-preview, i-print at i-download”. Piliin ang buong bersyon (A4) o ang pocket na bersyon, saka i-print o i-save.
+4. Ihanda ang mga gamit sa hakbang 5. Nakagrupo ang mga ito ayon sa kategorya. Piliin ang kailangan mo, lagyan ng tsek kapag handa na, at magdagdag ng sarili mong gamit. Galing sa Ministry of National Defense ang mga iminumungkahing gamit.
+
+   <img src="docs/images/fil-checklist.png" alt="Checklist ayon sa kategorya" width="640">
+
+5. Buksan ang “I-preview, i-print at i-download”. Piliin ang buong bersyon (A4) o ang pocket na bersyon, saka i-print o i-save.
 
    <img src="docs/images/fil-preview.png" alt="Preview, print at download" width="640">
 
-5. Pag-usapan ito ng pamilya, at regular na suriin ulit.
+6. Pag-usapan ito ng pamilya, at regular na suriin ulit.
 
 ## Privacy
 
@@ -34,7 +38,7 @@ Isulat ang mga numero ng telepono ng pamilya, tagpuan, at pangangailangan sa pag
 
 ## Paalala
 
-- Galing sa open data ng gobyerno ang mga listahan ng shelter. Maaaring mali o luma ang ilang address, coordinate, o petsa, at may ilang lugar na walang magagamit na listahan. Suriin muna ang address bago umasa rito.
+- Galing sa open data ng gobyerno ang mga listahan ng shelter. Maaaring mali o luma ang ilang address, coordinate, o petsa, at may ilang lugar na walang magagamit na listahan. Suriin muna ang address bago umasa rito. May paalala sa listahan ang mga entry na nakita naming posibleng mali.
 - Maaaring hindi bukas ang lugar na nasa listahan. Sundin ang anunsyo ng gobyerno sa oras na iyon. Ang tuwid na distansya ay hindi layo ng paglalakad at hindi nangangahulugang ligtas ang daan.
 - Hindi pa nasusuri ng katutubong tagapagsalita ang salin na ito. Kung iba ito sa bersyong Chinese, sundin ang bersyong Chinese at ang opisyal na impormasyon.
 - Maaaring hindi mabuksan ang website kapag walang internet. I-print o i-download muna ang card mo.

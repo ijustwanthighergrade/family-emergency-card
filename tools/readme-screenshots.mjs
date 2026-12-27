@@ -16,8 +16,13 @@ const SAMPLES = {
   th: ['อัน (ตัวอย่าง)', 'น้าหวัง (ตัวอย่าง)', 'น้า', 'สวนตัวอย่าง ประตูตะวันออก', 'ห้องสมุดตัวอย่าง', 'ส่งข้อความหาน้าหวังก่อน แล้วรอที่จุดนัดพบ'],
   fil: ['Ana (halimbawa)', 'Tita Wang (halimbawa)', 'Tita', 'Halimbawang Park, silangang gate', 'Halimbawang Aklatan', 'Mag-message muna kay Tita Wang, saka maghintay sa tagpuan.'],
 }
+/** 官方建議品項的代碼，文字會跟著語言走 */
+const CHECKLIST = [
+  ['bag-water', 'food', true], ['bag-food', 'food', true], ['bag-snack', 'food', false], ['home-water', 'food', false],
+  ['bag-prescription', 'medicine', true], ['bag-torch', 'power', true], ['bag-power-bank', 'power', false],
+]
 const draft = ([name, contact, relation, place, backup, plan]) => ({
-  app: 'family-emergency-card', schemaVersion: 3, exportedAt: '2026-12-27T00:00:00.000Z',
+  app: 'family-emergency-card', schemaVersion: 4, exportedAt: '2026-12-27T00:00:00.000Z',
   data: {
     title: '我們家的應變卡', confirmedOn: '2026-12-27',
     members: [{ id: 'm1', name, role: 'daughter', roleOther: '' }],
@@ -25,7 +30,7 @@ const draft = ([name, contact, relation, place, backup, plan]) => ({
     outOfAreaContactId: 'c1',
     primaryPlace: { name: place, detail: '' }, backupPlace: { name: backup, detail: '' }, lostContactPlan: plan,
     shelters: [], airRaidPicked: [], airRaidShelters: [], sheltersInCompact: false, care: [],
-    checklist: ['飲水與食物', '必要藥品', '手電筒', '行動電源與充電線', '紙本聯絡資料', '個人衛生與照護用品'].map((text, i) => ({ id: `k${i}`, text, checked: i < 3 })),
+    checklist: CHECKLIST.map(([key, category, checked], i) => ({ id: `k${i}`, key, text: '', category, checked })),
     careInFull: false, careInCompact: false,
   },
 })
@@ -52,6 +57,15 @@ try {
     await wide.getByTestId('card').waitFor()
     await wide.waitForTimeout(400)
     await shot(wide, 'preview')
+
+    const list5 = await open(1200, 900)
+    await list5.locator('.timeline-now button').click({ timeout: 1500 }).catch(() => {})
+    await list5.getByRole('button', { name: /^5\. / }).click()
+    const food = list5.locator('[data-category="food"]')
+    if (!(await food.evaluate((e) => e.open))) await food.locator('summary').click()
+    await food.evaluate((e) => scrollTo(0, e.getBoundingClientRect().top + scrollY - 160))
+    await list5.waitForTimeout(200)
+    await shot(list5, 'checklist')
 
     const phone = await open(390, 780)
     await phone.locator('.timeline-now button').click()
