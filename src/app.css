@@ -625,6 +625,12 @@ h2:focus-visible {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
   padding: 0.5rem;
 }
+.adding {
+  border-top: 1px solid #c9d3da;
+}
+.adding h3 {
+  margin: 0.5rem 0 0;
+}
 .category .inline {
   margin-bottom: 0.5rem;
 }

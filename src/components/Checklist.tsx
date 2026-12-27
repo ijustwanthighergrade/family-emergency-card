@@ -10,8 +10,9 @@ import {
   suggestionText,
   type Category,
   type ChecklistItem,
+  type SuggestionKey,
 } from '../checklist'
-import { t } from '../i18n'
+import { t, type Key } from '../i18n'
 import { COUNT_LIMITS, newChecklistItem, newSuggestedItem, TEXT_LIMITS } from '../model'
 import type { EditorProps } from './Editor'
 import { Panel, replace, TextField, useListFocus } from './Fields'
@@ -76,34 +77,72 @@ interface GroupProps extends Pick<EditorProps, 'data' | 'update' | 'announce'> {
   onMove: (item: ChecklistItem, to: Category) => void
 }
 
-/** 平常只有「已準備」一種勾選；要增減或修改品項時才換成「放進清單」，兩種勾選不同時出現。 */
+/** 還能加入的建議品項分三種，各有寫明內容的按鈕，按下前就知道會出現什麼 */
+type Kind = 'home' | 'family' | 'bag'
+const KINDS = {
+  home: { add: '加入放在家裡的物品（{0} 項）', title: '放在家裡的物品', close: '收起放在家裡的物品' },
+  family: { add: '加入依家人需求準備的物品（{0} 項）', title: '依家人需求準備的物品', close: '收起依家人需求準備的物品' },
+  // 使用者拿掉的，或舊版清單原本就沒有的
+  bag: { add: '加入清單裡沒有的避難包物品（{0} 項）', title: '清單裡沒有的避難包物品', close: '收起清單裡沒有的避難包物品' },
+} as const satisfies Record<Kind, Record<'add' | 'title' | 'close', Key>>
+const kindOf = (k: SuggestionKey): Kind => (suggestion(k).home ? 'home' : suggestion(k).optional ? 'family' : 'bag')
+
+/** 平常只有「已準備」一種勾選。編輯與加入一次只開一個，開著的期間列出的品項固定，勾選時畫面不會跳動。 */
 function Group({ id, items, data, update, announce, open, onOpen, onMove }: GroupProps) {
   const hintId = useId()
   const fullId = useId()
+  const titleId = useId()
   const focus = useListFocus()
-  const [choosing, setChoosing] = useState(false)
-  // 這次選擇期間拿掉的品項，勾回來時恢復原本的已準備狀態。只在記憶體，選好了或離開這一步就清掉
+  const [panel, setPanel] = useState<{ mode: 'edit' | Kind; keys: SuggestionKey[] } | null>(null)
+  // 這次操作期間拿掉的品項，勾回來時恢復原本的已準備狀態。只在記憶體，收起或離開這一步就清掉
   const removed = useRef(new Map<string, ChecklistItem>())
-  const suggestions = SUGGESTION_KEYS.filter((k) => suggestion(k).category === id)
   const chosen = new Set(data.checklist.map((i) => i.key))
-  const more = suggestions.filter((k) => !chosen.has(k)).length
+  const suggestions = SUGGESTION_KEYS.filter((k) => suggestion(k).category === id)
+  const missing = (kind: Kind) => suggestions.filter((k) => !chosen.has(k) && kindOf(k) === kind)
   const ready = items.filter((i) => i.checked).length
   const custom = data.checklist.filter((i) => !i.key && i.category === id)
   const blank = custom.filter((i) => !checklistText(i)).length
   const full = data.checklist.filter((i) => !i.key).length >= COUNT_LIMITS.checklist
+  const editing = panel?.mode === 'edit'
+  const adding = panel && panel.mode !== 'edit' ? panel.mode : null
+  const edit = () => setPanel({ mode: 'edit', keys: suggestions.filter((k) => chosen.has(k)) })
   const add = () => {
     if (full) return
     const item = newChecklistItem(id)
-    setChoosing(true)
+    if (!editing) {
+      removed.current.clear()
+      edit()
+    }
     focus.afterAdd(item.id)
     update((d) => ({ ...d, checklist: [...d.checklist, item] }))
   }
-  const toggle = () => {
+  const close = () => {
     removed.current.clear()
     // 沒填文字的不留在清單裡佔名額
-    if (choosing && blank) update((d) => ({ ...d, checklist: d.checklist.filter((i) => i.category !== id || checklistText(i)) }))
-    setChoosing(!choosing)
+    if (editing && blank) update((d) => ({ ...d, checklist: d.checklist.filter((i) => i.category !== id || checklistText(i)) }))
+    // 關閉後按鈕會消失時（全部加入，或清單空了），焦點移到新增按鈕
+    if (adding ? !missing(adding).length : !items.length) focus.afterRemove([], '')
+    setPanel(null)
   }
+  const choose = (k: SuggestionKey, label: string) => (
+    <Tick
+      key={k}
+      text={suggestionText(k)}
+      label={label}
+      checked={chosen.has(k)}
+      onChange={(on) => {
+        const old = data.checklist.find((i) => i.key === k)
+        if (!on && old) removed.current.set(k, old)
+        const item = removed.current.get(k) ?? newSuggestedItem(k)
+        update((d) => {
+          const rest = d.checklist.filter((i) => i.key !== k)
+          return { ...d, checklist: on ? [...rest, item] : rest }
+        })
+      }}
+    />
+  )
+  const shown = adding ? items.filter((i) => !i.key || !panel?.keys.includes(i.key)) : items
+  const kinds = adding ? [adding] : editing ? [] : (Object.keys(KINDS) as Kind[]).filter((k) => missing(k).length)
   return (
     <details className="category" data-category={id} open={open} onToggle={(e) => onOpen(e.currentTarget.open)}>
       <summary>
@@ -111,78 +150,66 @@ function Group({ id, items, data, update, announce, open, onOpen, onMove }: Grou
         <span className="count">{items.length ? t('已準備 {0}／{1}', ready, items.length) : t('還沒選品項')}</span>
       </summary>
       <div role="group" aria-label={t(CATEGORIES[id])} ref={focus.ref}>
-        <p className="hint" id={hintId}>
-          {choosing
-            ? suggestions.length
-              ? t('勾選要放進清單的品項，不需要的就取消勾選。')
-              : t('在這裡修改文字、換類別或刪除。')
-            : items.length
-              ? t('準備好了就打勾。')
-              : t('需要的話，按下面的按鈕加入品項。')}
-        </p>
-        {(choosing || items.length > 0) && (
-          <ul className="ticks" aria-describedby={hintId}>
-            {choosing ? (
-              <>
-                {suggestions.map((k) => (
+        {(editing || shown.length > 0) && (
+          <>
+            <p className="hint" id={hintId}>
+              {editing ? t('不需要的就取消勾選，按「編輯完成」前可以再勾回來。自訂品項可以改文字、換類別或刪除。') : t('準備好了就打勾。')}
+            </p>
+            <ul className="ticks" aria-describedby={hintId}>
+              {editing ? (
+                <>
+                  {panel.keys.map((k) => choose(k, t('留在清單：{0}', suggestionText(k))))}
+                  {custom.map((item, i) => (
+                    <CustomItem
+                      key={item.id}
+                      item={item}
+                      n={i + 1}
+                      onText={(text) => update((d) => ({ ...d, checklist: replace(d.checklist, item.id, { text }) }))}
+                      onMove={(to) => onMove(item, to)}
+                      onRemove={(name) => {
+                        focus.afterRemove(custom, item.id)
+                        update((d) => ({ ...d, checklist: d.checklist.filter((x) => x.id !== item.id) }))
+                        announce(t('已刪除{0}', name))
+                      }}
+                    />
+                  ))}
+                </>
+              ) : (
+                shown.map((i) => (
                   <Tick
-                    key={k}
-                    text={suggestionText(k)}
-                    label={t('放進清單：{0}', suggestionText(k))}
-                    checked={chosen.has(k)}
-                    onChange={(on) => {
-                      const old = data.checklist.find((i) => i.key === k)
-                      if (!on && old) removed.current.set(k, old)
-                      const item = removed.current.get(k) ?? newSuggestedItem(k)
-                      update((d) => {
-                        const rest = d.checklist.filter((i) => i.key !== k)
-                        return { ...d, checklist: on ? [...rest, item] : rest }
-                      })
-                    }}
+                    key={i.id}
+                    id={i.id}
+                    text={checklistText(i)}
+                    label={t('已準備：{0}', checklistText(i))}
+                    checked={i.checked}
+                    onChange={(checked) => update((d) => ({ ...d, checklist: replace(d.checklist, i.id, { checked }) }))}
                   />
-                ))}
-                {custom.map((item, i) => (
-                  <CustomItem
-                    key={item.id}
-                    item={item}
-                    n={i + 1}
-                    onText={(text) => update((d) => ({ ...d, checklist: replace(d.checklist, item.id, { text }) }))}
-                    onMove={(to) => onMove(item, to)}
-                    onRemove={(name) => {
-                      focus.afterRemove(custom, item.id)
-                      update((d) => ({ ...d, checklist: d.checklist.filter((x) => x.id !== item.id) }))
-                      announce(t('已刪除{0}', name))
-                    }}
-                  />
-                ))}
-              </>
-            ) : (
-              items.map((i) => (
-                <Tick
-                  key={i.id}
-                  id={i.id}
-                  text={checklistText(i)}
-                  label={t('已準備：{0}', checklistText(i))}
-                  checked={i.checked}
-                  onChange={(checked) => update((d) => ({ ...d, checklist: replace(d.checklist, i.id, { checked }) }))}
-                />
-              ))
-            )}
-          </ul>
+                ))
+              )}
+            </ul>
+          </>
+        )}
+        {adding && (
+          <div className="adding">
+            <h3 id={titleId}>{t(KINDS[adding].title)}</h3>
+            <p className="hint">{t('需要的就打勾。收起後會排進上面的清單。')}</p>
+            <ul className="ticks" aria-labelledby={titleId}>
+              {panel?.keys.map((k) => choose(k, t('加入清單：{0}', suggestionText(k))))}
+            </ul>
+          </div>
         )}
         <div className="inline">
-          {(suggestions.length > 0 || custom.length > 0 || choosing) && (
-            <button type="button" aria-expanded={choosing} onClick={toggle}>
-              {choosing
-                ? t('選好了')
-                : !custom.length
-                  ? t('選擇需要的品項')
-                  : suggestions.length
-                    ? t('選擇或修改品項')
-                    : t('修改自訂品項')}
+          {(editing || (!adding && (items.length > 0 || custom.length > 0))) && (
+            <button key="edit" type="button" aria-expanded={editing} onClick={editing ? close : edit}>
+              {editing ? t('編輯完成') : t('編輯清單')}
             </button>
           )}
-          <button type="button" data-add className="add" aria-disabled={full} aria-describedby={full ? fullId : undefined} onClick={add}>
+          {kinds.map((k) => (
+            <button key={k} type="button" aria-expanded={adding === k} onClick={adding ? close : () => setPanel({ mode: k, keys: missing(k) })}>
+              {adding ? t(KINDS[k].close) : t(KINDS[k].add, missing(k).length)}
+            </button>
+          ))}
+          <button key="add" type="button" data-add className="add" aria-disabled={full} aria-describedby={full ? fullId : undefined} onClick={add}>
             ＋ {t('新增自訂品項')}
           </button>
         </div>
@@ -191,8 +218,7 @@ function Group({ id, items, data, update, announce, open, onOpen, onMove }: Grou
             {t('自訂品項所有類別合計最多 {0} 項，已經到上限。', COUNT_LIMITS.checklist)}
           </p>
         )}
-        {!choosing && blank > 0 && <p className="hint">{t('有 {0} 項自訂品項還沒填文字，不會印出來。', blank)}</p>}
-        {!choosing && more > 0 && <p className="hint">{t('還有 {0} 項建議品項沒放進清單。', more)}</p>}
+        {!editing && blank > 0 && <p className="hint">{t('有 {0} 項自訂品項還沒填文字，不會印出來。', blank)}</p>}
       </div>
     </details>
   )

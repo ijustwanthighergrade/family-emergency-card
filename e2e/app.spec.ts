@@ -310,16 +310,46 @@ test('準備清單：分類收合、選擇需要的品項、自訂品項換類�
   await page.keyboard.press('Space')
   await expect(group(page, 'food').locator('summary')).toContainText('已準備 2／3')
 
-  // 不需要的拿掉，需要的加進來；焦點留在按鈕上
-  const choose = group(page, 'food').getByRole('button', { name: '選擇需要的品項' })
-  await choose.click()
-  await expect(group(page, 'food').getByRole('button', { name: '選好了' })).toBeFocused()
-  await group(page, 'food').getByLabel('放進清單：能量點心').uncheck()
-  await group(page, 'food').getByLabel(/^放進清單：飲用水：每人每日/).check()
-  await group(page, 'food').getByRole('button', { name: '選好了' }).click()
-  await expect(group(page, 'food').locator('summary')).toContainText('已準備 2／3')
-  await expect(group(page, 'food').getByText('能量點心')).toHaveCount(0)
-  await expect(group(page, 'food')).toContainText('還有 3 項建議品項沒放進清單。')
+  // 不需要的拿掉；編輯時只列清單裡的，不會冒出別的
+  const food = group(page, 'food')
+  await expect(food.getByRole('button')).toHaveText(['編輯清單', '加入放在家裡的物品（3 項）', '＋ 新增自訂品項'])
+  await food.getByRole('button', { name: '編輯清單' }).click()
+  await expect(food.getByRole('button', { name: '編輯完成' })).toBeFocused()
+  await expect(food.getByRole('checkbox')).toHaveCount(3)
+  await expect(food).not.toContainText('放在家裡')
+  await food.getByLabel('留在清單：能量點心').uncheck()
+  await food.getByRole('button', { name: '編輯完成' }).click()
+  await expect(food.getByText('能量點心')).toHaveCount(0)
+
+  // 按鈕寫明會出現什麼；加入時上面的格線不變動，收起後才排進去
+  await food.getByRole('button', { name: '加入放在家裡的物品（3 項）' }).click()
+  await expect(food.getByRole('button', { name: '收起放在家裡的物品' })).toBeFocused()
+  await expect(food.getByRole('heading', { name: '放在家裡的物品' })).toBeVisible()
+  await expect(food.getByLabel(/^加入清單：/)).toHaveCount(3)
+  await expect(food.getByLabel('加入清單：能量點心')).toHaveCount(0)
+  await food.getByLabel(/^加入清單：飲用水：每人每日/).check()
+  await expect(food.locator('summary')).toContainText('已準備 2／3')
+  await food.getByRole('button', { name: '收起放在家裡的物品' }).click()
+  await expect(food.getByLabel(/^已準備：飲用水：每人每日.*（放在家裡）$/)).toBeVisible()
+  await expect(food.getByRole('button', { name: '加入放在家裡的物品（2 項）' })).toBeFocused()
+
+  // 拿掉的找得回來，和放在家裡的分開；全部加入後按鈕消失，焦點到新增按鈕
+  await food.getByRole('button', { name: '加入清單裡沒有的避難包物品（1 項）' }).click()
+  await food.getByLabel('加入清單：能量點心').check()
+  await food.getByRole('button', { name: '收起清單裡沒有的避難包物品' }).click()
+  await expect(food.getByRole('button', { name: /避難包物品/ })).toHaveCount(0)
+  await expect(food.getByRole('button', { name: '新增自訂品項' })).toBeFocused()
+  await food.getByRole('button', { name: '編輯清單' }).click()
+  await food.getByLabel('留在清單：能量點心').uncheck()
+  await food.getByRole('button', { name: '編輯完成' }).click()
+
+  // 依需求的品項也寫明；沒有可加入的類別不顯示
+  await page.getByRole('button', { name: '全部展開' }).click()
+  await expect(group(page, 'care').getByRole('button')).toHaveText(['加入依家人需求準備的物品（4 項）', '＋ 新增自訂品項'])
+  await expect(group(page, 'hygiene').getByRole('button', { name: '加入依家人需求準備的物品（1 項）' })).toBeVisible()
+  await expect(group(page, 'clothes').getByRole('button')).toHaveText(['編輯清單', '＋ 新增自訂品項'])
+  await expect(page.getByText('選擇需要的品項')).toHaveCount(0)
+  await page.getByRole('button', { name: '全部收合' }).click()
 
   // 自訂品項加在「其他」，可換到別類
   await group(page, 'other').locator('summary').click()
@@ -365,10 +395,10 @@ test('準備清單：在類別內新增、修改、換類別、刪除自訂品�
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
 
   // 選好了：沒填文字的不留下；其餘和建議品項在同一個格線
-  await food.getByRole('button', { name: '選好了' }).click()
+  await food.getByRole('button', { name: '編輯完成' }).click()
   await expect(food.locator('.ticks > li')).toHaveCount(4)
   await food.getByLabel('已準備：虛構開罐器').check()
-  await food.getByRole('button', { name: '選擇或修改品項' }).click()
+  await food.getByRole('button', { name: '編輯清單' }).click()
   await expect(food.locator('.custom')).toHaveCount(1)
 
   // 換類別：只改選單不會移動；按下才移，已準備保留，焦點跟著品項
@@ -420,10 +450,10 @@ test('準備清單：沒填文字就離開不印出來；滿 50 項時在類別�
 test('準備清單：同一次選擇中取消再勾回，恢復已準備；選好後或清除資料後不帶回 [手機]', async ({ page }) => {
   await go(page, 5)
   const food = group(page, 'food')
-  const snack = () => food.getByLabel('放進清單：能量點心')
+  const snack = () => food.getByLabel('留在清單：能量點心')
   const ready = () => food.getByLabel('已準備：能量點心')
-  const choose = () => food.getByRole('button', { name: '選擇需要的品項' }).click()
-  const done = () => food.getByRole('button', { name: '選好了' }).click()
+  const choose = () => food.getByRole('button', { name: '編輯清單' }).click()
+  const done = () => food.getByRole('button', { name: '編輯完成' }).click()
   await ready().check()
   await choose()
   await snack().uncheck()
@@ -442,9 +472,12 @@ test('準備清單：同一次選擇中取消再勾回，恢復已準備；選�
   await choose()
   await snack().uncheck()
   await done()
-  await choose()
-  await snack().check()
-  await done()
+  await food.getByRole('button', { name: /^加入清單裡沒有的避難包物品/ }).click()
+  await food.getByLabel('加入清單：能量點心').check()
+  // 同一次加入期間取消再加回，也保留原狀態
+  await food.getByLabel('加入清單：能量點心').uncheck()
+  await food.getByLabel('加入清單：能量點心').check()
+  await food.getByRole('button', { name: /^收起/ }).click()
   await expect(ready()).not.toBeChecked()
 
   // 取消後直接去清除資料或匯入備份，都不帶回
@@ -496,11 +529,11 @@ test('準備清單：版本 3 的草稿保留文字與勾選，不當成整類�
   await go(page, 5)
   await expect(group(page, 'food').locator('summary')).toContainText('已準備 1／1')
   await expect(group(page, 'food').getByLabel('已準備：飲水與食物')).toBeChecked()
-  await expect(group(page, 'food')).toContainText('還有 6 項建議品項沒放進清單。')
+  await expect(group(page, 'food')).toContainText('加入清單裡沒有的避難包物品（3 項）')
   // 「其他」裡有東西時預設展開，看得出來
   await expect(group(page, 'other').locator('summary')).toContainText('已準備 1／1')
   await expect(group(page, 'other').getByLabel('已準備：虛構自訂')).toBeVisible()
-  await group(page, 'other').getByRole('button', { name: '修改自訂品項' }).click()
+  await group(page, 'other').getByRole('button', { name: '編輯清單' }).click()
   await expect(group(page, 'other').getByLabel('項目 1', { exact: true })).toHaveValue('虛構自訂')
 })
 
@@ -1448,7 +1481,11 @@ for (const { code, tag, name } of LANGS.filter((l) => l.code !== 'zh')) {
         await group(page, 'food').getByRole('button').first().click()
         await group(page, 'food').getByRole('button').last().click()
         await group(page, 'food').locator('.custom select').selectOption('care')
-        await check('checklist choosing')
+        await check('checklist editing')
+        await group(page, 'food').getByRole('button', { expanded: true }).click()
+        await group(page, 'food').getByRole('button', { expanded: false }).nth(1).click()
+        await expect(group(page, 'food').locator('h3')).toBeVisible()
+        await check('checklist adding')
       }
       if (i === 3) {
         // 打開清單後，只有標明 lang 的官方原文可以是中文
