@@ -23,6 +23,7 @@ import {
   type Hazard,
   type OfficialShelter,
   type ShelterData,
+  own,
 } from '../shelters'
 import { paginate } from '../paginate'
 import { AirRaidList } from './AirRaidList'
@@ -134,7 +135,7 @@ function Picker({ list, data, update, location }: { list: ShelterData; location:
           disabled={!county}
           options={[
             choose,
-            ...Object.keys(list.counties[county] ?? {}).map((x) =>
+            ...Object.keys(own(list.counties, county) ?? {}).map((x) =>
               x ? { value: x, label: x, zh: true } : { value: NO_TOWN, label: t('官方未註明鄉鎮市區') },
             ),
           ]}

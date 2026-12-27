@@ -10,7 +10,7 @@
 import { readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { areaOf, pack, parsePoint, plausible } from './coords.mjs'
+import { pack, parsePoint, plausible, readVillages, reportRejected } from './coords.mjs'
 import { parseCsv } from './tables.mjs'
 
 export const DATASET_PAGE = 'https://data.gov.tw/dataset/73242'
@@ -45,10 +45,12 @@ const byCode = (a, b) => (a < b ? -1 : a > b ? 1 : 0)
  * 轉成資料檔內容；不合理就丟出例外。
  * @param {string} csv
  * @param {string} downloadedOn YYYY-MM-DD
- * @param {number} [previousCount] 上一版筆數，用來察覺資料大量消失
+ * @param {number} previousCount 上一版筆數，用來察覺資料大量消失；沒有就填 0
+ * @param {import('./coords.mjs').Villages} villages 官方村里界線，用來檢查座標
+ * @param {string[]} [rejected] 座標不合理的場所會加進這裡，供人查看
  * @returns {ShelterFile}
  */
-export function buildShelters(csv, downloadedOn, previousCount = 0) {
+export function buildShelters(csv, downloadedOn, previousCount, villages, rejected = []) {
   const fail = (msg) => {
     throw new Error(msg)
   }
@@ -119,12 +121,15 @@ export function buildShelters(csv, downloadedOn, previousCount = 0) {
   }
 
   let located = 0
-  for (const towns of areas.values()) {
-    const areaByTown = new Map([...towns].map(([t, list]) => [t, areaOf(list.map((e) => points.get(e)).filter((p) => p != null))]))
+  for (const [county, towns] of areas) {
     for (const [town, list] of towns) {
+      if (town && !villages[county]?.[town]) fail(`界線資料沒有${county}${town}，請先執行 node tools/update-villages.mjs。`)
       for (const e of list) {
         const p = points.get(e) ?? null
-        if (!plausible(p, town ? [areaByTown.get(town) ?? null] : [...areaByTown.values()])) continue
+        if (!plausible(p, villages[county], town, e[2])) {
+          if (p) rejected.push(`${county}${town}${e[2]} ${e[0]} ${e[1]} (${p.join(', ')})`)
+          continue
+        }
         ;[e[4], e[5]] = pack(p)
         located++
       }
@@ -184,12 +189,14 @@ async function readPreviousCount(output) {
   return JSON.parse(raw).count
 }
 
-/** @param {{ from?: string, output?: string }} [options] */
-export async function update({ from, output = OUTPUT } = {}) {
+/** @param {{ from?: string, output?: string, villages?: string }} [options] */
+export async function update({ from, output = OUTPUT, villages } = {}) {
   const previous = await readPreviousCount(output)
   const { bytes, date } = await readSource(from)
   const csv = new TextDecoder('utf-8', { fatal: true }).decode(bytes)
-  const file = buildShelters(csv, taipeiDate(date), previous)
+  /** @type {string[]} */
+  const rejected = []
+  const file = buildShelters(csv, taipeiDate(date), previous, await readVillages(villages), rejected)
   // 先寫暫存檔再改名：中途失敗也不會留下半份資料
   const temp = `${output}.tmp`
   try {
@@ -199,7 +206,7 @@ export async function update({ from, output = OUTPUT } = {}) {
     await rm(temp, { force: true })
   }
   const located = Object.values(file.counties).flatMap((t) => Object.values(t).flat()).filter((r) => r[4]).length
-  return { count: file.count, located, previous, downloadedOn: file.downloadedOn }
+  return { count: file.count, located, previous, downloadedOn: file.downloadedOn, rejected }
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
@@ -210,7 +217,10 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     process.exit(1)
   }
   update({ from }).then(
-    (r) => console.log(`已更新：${r.count} 筆（原本 ${r.previous} 筆），有座標 ${r.located} 筆，下載日期 ${r.downloadedOn}。請檢查 git diff 後再提交。`),
+    (r) => {
+      reportRejected(r.rejected)
+      console.log(`已更新：${r.count} 筆（原本 ${r.previous} 筆），有座標 ${r.located} 筆，下載日期 ${r.downloadedOn}。請檢查 git diff 後再提交。`)
+    },
     (e) => {
       console.error(`沒有更新，舊資料不變。原因：${e.message}`)
       process.exitCode = 1

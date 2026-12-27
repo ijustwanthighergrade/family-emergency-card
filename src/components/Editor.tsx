@@ -163,7 +163,7 @@ function Contacts({ data, update, confirm, announce }: EditorProps) {
   const set = (id: string, patch: Partial<Contact>) =>
     update((d) => ({ ...d, contacts: replace(d.contacts, id, patch) }))
   const fill = (c: Contact, m: Member) => {
-    const { patch, replaced, kept } = copyMember(c, m)
+    const { patch, confirm: ask, replaced, added, kept } = copyMember(c, m)
     const labels = { name: t('姓名或稱呼'), relation: t('關係') }
     const run = () => {
       set(c.id, patch)
@@ -171,14 +171,18 @@ function Contacts({ data, update, confirm, announce }: EditorProps) {
       focus.ref.current?.querySelector<HTMLElement>(`[data-row="${c.id}"] input[type=tel]`)?.focus()
       announce(t('已帶入「{0}」，請接著填電話。', memberLabel(data, m.id)))
     }
-    if (!replaced.length) return run()
+    if (!ask) return run()
+    const stays = [c.phone.trim() && t('電話'), c.note.trim() && t('備註'), data.outOfAreaContactId === c.id && t('外地聯絡人')].filter(Boolean)
     confirm({
-      title: t('換掉已經填的內容？'),
+      title: replaced.length ? t('換掉已經填的內容？') : t('帶入「{0}」？', memberLabel(data, m.id)),
       body: [
         ...replaced.map((k) => t('{0}：「{1}」會換成「{2}」。', labels[k], c[k].trim(), patch[k]!)),
+        ...added.map((k) => t('{0}：會填入「{1}」。', labels[k], patch[k]!)),
         ...kept.map((k) => t('{0}：「{1}」不會改變。', labels[k], c[k].trim())),
+        ...(stays.length ? [t('會保留原本的：{0}。', stays.join(t('、')))] : []),
+        ...(c.phone.trim() ? [t('請核對電話是不是這個人的。')] : []),
       ].join('\n'),
-      confirmLabel: t('換掉'),
+      confirmLabel: replaced.length ? t('換掉') : t('帶入'),
       onConfirm: run,
     })
   }

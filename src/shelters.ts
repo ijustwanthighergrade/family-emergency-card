@@ -25,9 +25,12 @@ export interface ShelterData {
 export const loadShelters = async (): Promise<ShelterData> =>
   (await import('./data/shelters.json')).default as unknown as ShelterData
 
+/** 匯入的備份可能帶有「toString」這類名稱，不能查到物件內建的屬性 */
+export const own = <T,>(o: Record<string, T>, key: string): T | undefined => (Object.hasOwn(o, key) ? o[key] : undefined)
+
 /** 座標只用來排序，不放進 OfficialShelter，所以不會存進備份或印在卡片上 */
 const pointsIn = (data: ShelterData, county: string, town: string): Located<OfficialShelter>[] =>
-  (data.counties[county]?.[town] ?? []).map(([name, address, village, mask, lat, lng]) => ({
+  (own(own(data.counties, county) ?? {}, town) ?? []).map(([name, address, village, mask, lat, lng]) => ({
     item: { county, town, village, name, address, hazards: HAZARDS.filter((_, i) => mask & (1 << i)) },
     lat: lat / 1e5,
     lng: lng / 1e5,

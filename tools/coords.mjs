@@ -1,6 +1,8 @@
+import { readFile } from 'node:fs/promises'
+
 /**
  * 官方座標的整理與檢查，供兩支更新腳本共用。
- * 缺漏、格式不明、超出台灣或明顯不在所屬鄉鎮市區的，一律當成沒有座標，不猜。
+ * 缺漏、格式不明、超出台灣或不在所屬鄉鎮市區的，一律當成沒有座標，不猜。
  */
 const inTaiwan = (lat, lng) => lat >= 21.8 && lat <= 26.5 && lng >= 118 && lng <= 122.3
 const DMS = /(\d+)\s*°\s*(\d+)\s*['′]\s*([\d.]+)\s*["″]*\s*[NE]?/g
@@ -17,24 +19,62 @@ export function parsePoint(cells) {
   return inTaiwan(lat, lng) ? [lat, lng] : null
 }
 
-/** 公里；只用來檢查座標，用平面近似就夠 */
-const km = ([a, b], [c, d]) => Math.hypot((a - c) * 110.6, (b - d) * 111.3 * Math.cos((a * Math.PI) / 180))
-const at = (sorted, q) => sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * q))]
-const sort = (xs) => [...xs].sort((a, b) => a - b)
+/** 縣市 → 鄉鎮市區 → 村里 → 環；由 tools/update-villages.mjs 產生 @typedef {Record<string, Record<string, Record<string, number[][]>>>} Villages */
 
-/**
- * 一個鄉鎮市區大致的中心與範圍，由收容處所座標算出。取中位數，少數錯誤座標不影響。
- * @param {[number, number][]} points
- */
-export function areaOf(points) {
-  if (!points.length) return null
-  const center = /** @type {[number, number]} */ ([at(sort(points.map((p) => p[0])), 0.5), at(sort(points.map((p) => p[1])), 0.5)])
-  // 山區鄉鎮很大，容許範圍跟著場所分布放寬
-  return { center, radius: at(sort(points.map((p) => km(p, center))), 0.9) * 3 + 5 }
+/** @returns {Promise<Villages>} */
+export const readVillages = async (path = new URL('./villages.json', import.meta.url)) => JSON.parse(await readFile(path, 'utf8'))
+
+/** @param {string[]} rejected */
+export function reportRejected(rejected) {
+  console.log(`座標不在所屬鄉鎮市區或村里，當成沒有座標的有 ${rejected.length} 筆，前 20 筆：`)
+  for (const x of rejected.slice(0, 20)) console.log(`  ${x}`)
 }
 
-/** @param {[number, number] | null} point @param {(ReturnType<typeof areaOf>)[]} areas 落在其中任何一個就算合理 */
-export const plausible = (point, areas) => point !== null && areas.some((a) => a !== null && km(point, a.center) <= a.radius)
+/** 界線簡化過、官方定位也有誤差，超出鄉鎮市區這麼多公里以內仍算合理 */
+export const TOWN_MARGIN_KM = 1
+/** 村里界線會調整，場所也可能登記在隔壁里，所以放寬 */
+export const VILLAGE_MARGIN_KM = 3
+
+/**
+ * 點到一塊範圍的距離（公里），在界線內是 0。用官方界線判斷，不從場所座標推估範圍：
+ * 有的鄉鎮場所很少或過半座標都錯，用它們自己推估會把錯的當成對的。
+ * @param {[lat: number, lng: number]} point
+ * @param {number[][]} rings 見 tools/villages.json：每個環是 [緯度, 經度, 緯度, 經度…] × 10000
+ */
+export function kmOutside([lat, lng], rings) {
+  const kx = 111.3 * Math.cos((lat * Math.PI) / 180)
+  let inside = false
+  let best = Infinity
+  for (const r of rings) {
+    // 以該點為原點的公里座標
+    let [px, py] = [(r.at(-1) / 1e4 - lng) * kx, (r.at(-2) / 1e4 - lat) * 110.6]
+    for (let i = 0; i < r.length; i += 2) {
+      const [x, y] = [(r[i + 1] / 1e4 - lng) * kx, (r[i] / 1e4 - lat) * 110.6]
+      if (y > 0 !== py > 0 && ((px - x) * -y) / (py - y) + x > 0) inside = !inside
+      const [dx, dy] = [x - px, y - py]
+      const u = Math.max(0, Math.min(1, dx || dy ? -(px * dx + py * dy) / (dx * dx + dy * dy) : 0))
+      best = Math.min(best, Math.hypot(px + u * dx, py + u * dy))
+      ;[px, py] = [x, y]
+    }
+  }
+  return inside ? 0 : best
+}
+
+/**
+ * 座標是否落在所屬鄉鎮市區與村里。沒註明鄉鎮市區就看整個縣市；村里對不到（改名、缺字）就只看鄉鎮市區。
+ * @param {[number, number] | null} point
+ * @param {Villages[string]} county 這個縣市的界線
+ * @param {string} town
+ * @param {string} village
+ */
+export function plausible(point, county, town, village) {
+  if (!point) return false
+  const towns = town ? [county[town]] : Object.values(county)
+  if (!towns.some((t) => t && Object.values(t).some((rings) => kmOutside(point, rings) <= TOWN_MARGIN_KM))) return false
+  const name = village.replaceAll('台', '臺')
+  const own = town && Object.hasOwn(county[town], name) && county[town][name]
+  return !own || kmOutside(point, own) <= VILLAGE_MARGIN_KM
+}
 
 /** 存成整數（度 × 100000，約 1 公尺），檔案較小；沒有座標存 0 @returns {[number, number]} */
 export const pack = (point) => (point ? [Math.round(point[0] * 1e5), Math.round(point[1] * 1e5)] : [0, 0])

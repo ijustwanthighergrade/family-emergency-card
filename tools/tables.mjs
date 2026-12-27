@@ -42,25 +42,33 @@ export function parseCsv(text) {
 
 /** 從 ZIP 取出一個檔案的文字；沒有這個檔案時回傳 null。 @param {Uint8Array} bytes @param {string} name */
 export function unzipText(bytes, name) {
+  const [out] = Object.values(unzip(bytes, (n) => n === name))
+  return out ? new TextDecoder('utf-8', { fatal: true }).decode(out) : null
+}
+
+/** 只解開需要的檔案 @param {Uint8Array} bytes @param {(name: string) => boolean} wanted @returns {Record<string, Buffer>} */
+export function unzip(bytes, wanted) {
+  /** @type {Record<string, Buffer>} */
+  const files = {}
   const b = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength)
   const end = b.lastIndexOf(Buffer.from('PK\x05\x06', 'latin1'))
-  if (end < 0 || end + 22 > b.length) throw new Error('不是完整的 ODS／XLSX 檔案，可能下載中斷。')
+  if (end < 0 || end + 22 > b.length) throw new Error('不是完整的 ODS／XLSX／ZIP 檔案，可能下載中斷。')
   let at = b.readUInt32LE(end + 16)
   for (let n = b.readUInt16LE(end + 10); n > 0; n--) {
     if (b.readUInt32LE(at) !== 0x02014b50) throw new Error('ODS／XLSX 的目錄損壞。')
     const [method, size] = [b.readUInt16LE(at + 10), b.readUInt32LE(at + 20)]
     const [nameLength, extra, comment] = [b.readUInt16LE(at + 28), b.readUInt16LE(at + 30), b.readUInt16LE(at + 32)]
-    if (b.toString('utf8', at + 46, at + 46 + nameLength) === name) {
+    const name = b.toString('utf8', at + 46, at + 46 + nameLength)
+    if (wanted(name)) {
       const local = b.readUInt32LE(at + 42)
       const start = local + 30 + b.readUInt16LE(local + 26) + b.readUInt16LE(local + 28)
       const raw = b.subarray(start, start + size)
       if (method !== 0 && method !== 8) throw new Error(`ODS／XLSX 用了不支援的壓縮方式 ${method}。`)
-      const out = method === 8 ? inflateRawSync(raw, { maxOutputLength: MAX_UNZIPPED }) : raw
-      return new TextDecoder('utf-8', { fatal: true }).decode(out)
+      files[name] = method === 8 ? inflateRawSync(raw, { maxOutputLength: MAX_UNZIPPED }) : raw
     }
     at += 46 + nameLength + extra + comment
   }
-  return null
+  return files
 }
 
 const ENTITIES = { lt: '<', gt: '>', amp: '&', quot: '"', apos: "'" }

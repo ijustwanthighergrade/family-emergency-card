@@ -269,14 +269,20 @@ export function memberLabel(data: CardData, id: string): string {
 
 /**
  * 把成員的姓名與身分複製到聯絡人（只複製這一次，之後各自獨立）。成員沒填的那一項不動。
- * replaced 是會被換掉的既有內容，kept 是成員沒有資料而保留的既有內容。
+ * replaced 是會被換掉的既有內容，added 是填進空白欄位的，kept 是成員沒有資料而保留的。
+ * confirm：聯絡人已有內容，而且看不出是同一人，帶入後可能變成新姓名配舊電話。
  */
 export function copyMember(c: Contact, m: Member) {
   const from = { name: m.name.trim(), relation: roleText(m) }
   const keys = ['name', 'relation'] as const
+  const changed = keys.filter((k) => from[k] && c[k].trim() !== from[k])
+  const samePerson = from.name !== '' && c.name.trim() === from.name
+  const replaced = changed.filter((k) => filled(c[k]))
   return {
+    confirm: changed.length > 0 && (replaced.length > 0 || (!samePerson && contactHasContent(c))),
+    added: changed.filter((k) => !filled(c[k])),
+    replaced,
     patch: Object.fromEntries(keys.filter((k) => from[k]).map((k) => [k, from[k]])) as Partial<Pick<Contact, 'name' | 'relation'>>,
-    replaced: keys.filter((k) => from[k] && filled(c[k]) && c[k].trim() !== from[k]),
     kept: keys.filter((k) => !from[k] && filled(c[k])),
   }
 }

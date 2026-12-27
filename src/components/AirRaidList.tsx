@@ -14,10 +14,10 @@ import {
 } from '../airRaid'
 import { getLang, t } from '../i18n'
 import { COUNT_LIMITS, newId } from '../model'
-import { fullAddress, hasMissingChar } from '../shelters'
+import { fullAddress, hasMissingChar, own } from '../shelters'
 import type { EditorProps } from './Editor'
 import { TextField, useListFocus } from './Fields'
-import { LocationPanel, NearbyList, type LocationControl } from './NearbySort'
+import { focusItem, LocationPanel, NearbyList, type LocationControl } from './NearbySort'
 import { NO_TOWN, SelectField, ZH } from './SelectField'
 
 /** 一個鄉鎮市區可能有數千處，一次只畫這麼多，手機才不會卡住 */
@@ -81,12 +81,12 @@ function Picker({ list, data, update, location }: { list: AirRaidData; location:
   // 按「再顯示」後移到新出現的第一筆，鍵盤與報讀才接得上
   useEffect(() => {
     if (focusRow.current === null) return
-    listRef.current?.querySelectorAll('input')[focusRow.current]?.focus()
+    focusItem(listRef.current, focusRow.current)
     focusRow.current = null
   }, [limit])
 
-  const source = list.counties[county]
-  const reason = list.unavailable[county]
+  const source = own(list.counties, county)
+  const reason = own(list.unavailable, county)
   const townKey = town === NO_TOWN ? '' : town
   const matched = town ? searchAirRaid(airRaidIn(list, county, townKey, village || undefined), query) : []
   const shown = matched.slice(0, limit)
@@ -188,7 +188,7 @@ function Picker({ list, data, update, location }: { list: AirRaidData; location:
           label={t('村里')}
           value={village}
           disabled={!town}
-          options={[{ value: '', label: t('全部') }, ...Object.keys(source?.towns[townKey] ?? {}).filter(Boolean).map(zh)]}
+          options={[{ value: '', label: t('全部') }, ...Object.keys((source && own(source.towns, townKey)) ?? {}).filter(Boolean).map(zh)]}
           onChange={(v) => change(() => setVillage(v))}
         />
       </div>
@@ -224,7 +224,7 @@ function Picker({ list, data, update, location }: { list: AirRaidData; location:
           ))}
         {full && <p className="field-warning">{t('已達 {0} 筆上限。', COUNT_LIMITS.airRaidPicked)}</p>}
       </div>
-      {town && source.hidden > 0 && <p className="hint">{t('官方名稱看起來像個人姓名時，這裡不收錄，只顯示類別或地址。')}</p>}
+      {town && (source?.hidden ?? 0) > 0 && <p className="hint">{t('官方名稱看起來像個人姓名時，這裡不收錄，只顯示類別或地址。')}</p>}
       {shown.some((s) => hasMissingChar({ ...s, name: s.name + s.kind })) && (
         <p className="hint">{t('名稱或地址裡的「?」是官方資料原本就缺少的字。')}</p>
       )}

@@ -85,6 +85,15 @@ const accuracyText = (m: number) => {
   return unit === 'm' ? t('{0} 公尺', value) : t('{0} 公里', value)
 }
 
+/** 移到清單的第 n 筆。選滿後核取方塊不能操作，改把焦點放在那一筆本身，不讓焦點掉回頁首。 */
+export function focusItem(list: HTMLUListElement | null, n: number) {
+  const li = list?.children[n] as HTMLElement | undefined
+  const input = li?.querySelector('input')
+  if (input && !input.disabled) return input.focus()
+  if (li) li.tabIndex = -1
+  li?.focus()
+}
+
 /** 跨縣市的距離排序清單。每次只畫一部分，清單有數萬筆也不會卡住。 */
 export function NearbyList<T>(props: {
   at: Position
@@ -106,14 +115,14 @@ export function NearbyList<T>(props: {
   const focusRow = useRef<number | null>(null)
   useEffect(() => {
     if (focusRow.current === null) return
-    list.current?.querySelectorAll('input')[focusRow.current]?.focus()
+    focusItem(list.current, focusRow.current)
     focusRow.current = null
   }, [limit])
   const sorted = useMemo(() => byDistance(at, items), [at, items])
   const shown = sorted.slice(0, limit)
   return (
     <>
-      <p>{t('距離是直線距離，不是步行距離，也不代表能走到、安全或有開放。')}</p>
+      <p>{t('距離是直線距離，不是步行距離，也不代表能走到、安全或有開放。')} {t('官方座標可能有誤，請核對地址。')}</p>
       {props.absent && <p className="field-warning">{props.absent}</p>}
       {props.unlocated > 0 && <p className="hint">{t('另有 {0} 筆沒有座標，請用縣市查找。', props.unlocated)}</p>}
       <p role="status">{t('共 {0} 處，目前列出 {1} 處。', sorted.length, shown.length)}</p>

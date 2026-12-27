@@ -3,8 +3,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { TEXT_LIMITS } from '../src/model'
-import { fullAddress, HAZARDS, loadShelters, shelterKey, sheltersIn, type OfficialShelter } from '../src/shelters'
+import { fullAddress, HAZARDS, loadShelters, shelterKey, locatedShelters, sheltersIn, type OfficialShelter } from '../src/shelters'
 import { parseCsv } from '../tools/tables.mjs'
+import { kmOutside, readVillages } from '../tools/coords.mjs'
+import { byDistance } from '../src/nearby'
 import { buildShelters, HAZARDS as TOOL_HAZARDS, update } from '../tools/update-shelters.mjs'
 
 describe('專案內的官方清單', async () => {
@@ -36,7 +38,20 @@ describe('專案內的官方清單', async () => {
     }
     expect(new Set(all.map(shelterKey)).size).toBe(all.length)
   })
-  it('不存在的地區回傳空清單', () => expect(sheltersIn(data, '虛構縣', '虛構鎮')).toEqual([]))
+  it('不存在的地區回傳空清單，物件內建的名稱也一樣', () => {
+    for (const x of ['虛構縣', 'toString', '__proto__', 'constructor']) {
+      expect(sheltersIn(data, x, x)).toEqual([])
+      expect(sheltersIn(data, '臺北市', x)).toEqual([])
+    }
+  })
+  it('有座標的都在所屬縣市內；臺北車站附近不會出現高雄的場所', async () => {
+    const villages = await readVillages()
+    const located = locatedShelters(data)
+    const outside = located.filter((x) => !Object.values(villages[x.item.county]).some((t) => Object.values(t).some((r) => kmOutside([x.lat, x.lng], r) <= 1)))
+    expect(outside.map((x) => x.item)).toEqual([])
+    const near = byDistance({ lat: 25.0478, lng: 121.517, accuracy: 10 }, located).slice(0, 50)
+    expect([...new Set(near.map((x) => x.item.county))].sort()).toEqual(['新北市', '臺北市'])
+  })
 })
 
 describe('補上行政區', () => {
@@ -61,6 +76,9 @@ const rows = () =>
   Array.from({ length: 5500 }, (_, i) => [
     String(i + 1), `${COUNTIES[i % 22]}${HAN[Math.floor(i / 22) % 16]}區`, '虛構里', `虛構路${i}號`, '121', '24', `虛構場所${i}`, '', '10', '"水災,震災"', '虛構管理人', '00-00000000', '是', '否', '是',
   ])
+/** 每一區都是同一個方塊：北緯 23.98–24.02、東經 120.98–121.02 */
+const SQUARE = [239800, 1209800, 239800, 1210200, 240200, 1210200, 240200, 1209800]
+const VILLAGES = Object.fromEntries(COUNTIES.map((c) => [c, Object.fromEntries(HAN.map((h) => [`${h}區`, { 虛構里: [SQUARE] }]))]))
 const csv = (r: string[][], header = HEADER) => '\uFEFF' + [header, ...r.map((x) => x.join(','))].join('\r\n') + '\r\n'
 const edit = (change: (r: string[][]) => void) => {
   const r = rows()
@@ -77,7 +95,7 @@ describe('更新腳本', () => {
     const f = buildShelters(edit((r) => {
       r.push([...r[0]])
       r[1][6] = '"虛構\n場所　一"'
-    }), '2026-12-27')
+    }), '2026-12-27', 0, VILLAGES)
     expect(f.count).toBe(5500)
     expect(JSON.stringify(f)).not.toMatch(/虛構管理人|00-00000000/)
     expect(JSON.stringify(f)).toContain('虛構 場所 一')
@@ -88,10 +106,28 @@ describe('更新腳本', () => {
       r[0][4] = r[0][5] = ''
       r[1][4] = '139.7'
       r[2][5] = '22.6'
-    }), '2026-12-27')
+    }), '2026-12-27', 0, VILLAGES)
     const of = (i: number) => Object.values(f.counties).flatMap((t) => Object.values(t).flat()).find((x) => x[0] === `虛構場所${i}`)!.slice(4)
     expect([0, 1, 2, 3].map(of)).toEqual([[0, 0], [0, 0], [0, 0], [2400000, 12100000]])
   })
+  it('一區只有一筆而且錯，或整區都錯，都不會被當成合理', () => {
+    const [few, all] = ['基隆市甲區', '臺北市甲區']
+    const rejected: string[] = []
+    const f = buildShelters(edit((r) => {
+      let seen = false
+      for (const x of r) {
+        if (x[1] === few && seen) x[1] = '基隆市乙區'
+        if (x[1] === few || x[1] === all) [x[4], x[5]] = ['120.3', '22.6']
+        seen ||= x[1] === few
+      }
+    }), '2026-12-27', 0, VILLAGES, rejected)
+    expect(f.counties['基隆市']['甲區'].map((x) => x.slice(4))).toEqual([[0, 0]])
+    expect(f.counties['臺北市']['甲區'].length).toBeGreaterThan(10)
+    expect(f.counties['臺北市']['甲區'].every((x) => x[4] === 0)).toBe(true)
+    expect(rejected).toHaveLength(1 + f.counties['臺北市']['甲區'].length)
+  })
+  it('界線資料沒有的鄉鎮市區要求先更新界線', () =>
+    expect(() => buildShelters(edit((r) => (r[0][1] = '基隆市虛構區')), '2026-12-27', 0, VILLAGES)).toThrow('update-villages'))
   it.each<[string, () => string, RegExp]>([
     ['缺少欄位', () => csv(rows(), HEADER.replace('適用災害類別', '災害')), /缺少欄位：適用災害類別/],
     ['筆數太少', () => csv(rows().slice(0, 4000)), /只有 4000 筆/],
@@ -105,9 +141,9 @@ describe('更新腳本', () => {
     ['回傳的是網頁', () => '<!doctype html><title>維護中</title>', /缺少欄位/],
     ['座標大量缺漏', () => edit((r) => r.slice(0, 600).forEach((x) => (x[4] = ''))), /只有 4900 筆有合理的座標/],
     ['空白檔案', () => '', /缺少欄位/],
-  ])('拒絕：%s', (_n, make, message) => expect(() => buildShelters(make(), '2026-12-27')).toThrow(message))
+  ])('拒絕：%s', (_n, make, message) => expect(() => buildShelters(make(), '2026-12-27', 0, VILLAGES)).toThrow(message))
   it('比上一版少一成以上就拒絕', () => {
-    expect(() => buildShelters(csv(rows()), '2026-12-27', 6200)).toThrow('少於下限 5580 筆')
+    expect(() => buildShelters(csv(rows()), '2026-12-27', 6200, VILLAGES)).toThrow('少於下限 5580 筆')
   })
 
   describe('寫檔', () => {
@@ -116,21 +152,23 @@ describe('更新腳本', () => {
     afterEach(() => rm(dir, { recursive: true, force: true }))
     it('異常時舊檔一個位元都不變，也不留暫存檔；正常時可重複執行', async () => {
       const from = join(dir, 'in.csv')
+      const villages = join(dir, 'villages.json')
+      await writeFile(villages, JSON.stringify(VILLAGES))
       const output = join(dir, 'out.json')
       await writeFile(from, csv(rows()))
-      await update({ from, output })
+      await update({ from, output, villages })
       const good = await readFile(output, 'utf8')
       expect(JSON.parse(good).count).toBe(5500)
-      await update({ from, output })
+      await update({ from, output, villages })
       expect(await readFile(output, 'utf8')).toBe(good)
 
       await writeFile(from, csv(rows().slice(0, 100)))
-      await expect(update({ from, output })).rejects.toThrow('只有 100 筆')
+      await expect(update({ from, output, villages })).rejects.toThrow('只有 100 筆')
       // Big5 等非 UTF-8 內容
       await writeFile(from, Buffer.from([0xa4, 0xa4, 0xa4, 0xe5]))
-      await expect(update({ from, output })).rejects.toThrow()
+      await expect(update({ from, output, villages })).rejects.toThrow()
       expect(await readFile(output, 'utf8')).toBe(good)
-      expect((await readdir(dir)).sort()).toEqual(['in.csv', 'out.json'])
+      expect((await readdir(dir)).sort()).toEqual(['in.csv', 'out.json', 'villages.json'])
     })
   })
 })

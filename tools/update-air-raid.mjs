@@ -14,11 +14,10 @@ import { readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import tls from 'node:tls'
 import { fileURLToPath } from 'node:url'
-import { areaOf, pack, parsePoint, plausible } from './coords.mjs'
+import { pack, parsePoint, plausible, readVillages, reportRejected } from './coords.mjs'
 import { parseCsv, parseOds, parseXlsx } from './tables.mjs'
 
 const OUTPUT = fileURLToPath(new URL('../src/data/air-raid.json', import.meta.url))
-const SHELTERS = fileURLToPath(new URL('../src/data/shelters.json', import.meta.url))
 const API = 'https://data.gov.tw/api/v2/rest/dataset/'
 // 官方主機可能拒絕沒有瀏覽器 User-Agent 的請求
 const USER_AGENT = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36'
@@ -198,11 +197,12 @@ function readTable(source, bytes) {
  * @param {any} source SOURCES 的其中一項
  * @param {{ bytes: Uint8Array, meta: any, resource: any, fileName: string, lastModified: string | null }} got
  * @param {string} downloadedOn YYYY-MM-DD
- * @param {Record<string, { villages: Set<string>, area: ReturnType<typeof areaOf> }>} areas 這個縣市的鄉鎮市區，取自避難收容處所清單
+ * @param {import('./coords.mjs').Villages[string]} areas 這個縣市的鄉鎮市區與村里界線
  * @param {number} [previous] 上一版筆數
+ * @param {string[]} [rejected] 座標不合理的場所會加進這裡，供人查看
  * @returns {CountyList}
  */
-export function buildCounty(source, got, downloadedOn, areas, previous = 0) {
+export function buildCounty(source, got, downloadedOn, areas, previous = 0, rejected = []) {
   const fail = (msg) => {
     throw new Error(msg)
   }
@@ -218,6 +218,9 @@ export function buildCounty(source, got, downloadedOn, areas, previous = 0) {
   const rows = []
   for (let i = at + 1; i < table.length; i++) {
     const next = table[i + 1]
+    // 欄位比標題多代表錯位（例如內容有沒加引號的逗號），不能猜是哪一欄
+    if (source.format === 'CSV' && table[i].length > header.length) fail(`第 ${i + 1} 列有 ${table[i].length} 欄，應為 ${header.length} 欄。`)
+    if (table[i].slice(header.length).some((x) => clean(x))) fail(`第 ${i + 1} 列的內容超出標題的 ${header.length} 欄。`)
     if (source.format === 'CSV' && table[i].length < header.length) {
       if (!next || table[i].length + next.length - 1 !== header.length) fail(`第 ${i + 1} 列有 ${table[i].length} 欄，應為 ${header.length} 欄。`)
       rows.push([...table[i].slice(0, -1), `${table[i].at(-1)} ${next[0]}`, ...next.slice(1)])
@@ -230,6 +233,7 @@ export function buildCounty(source, got, downloadedOn, areas, previous = 0) {
   const seen = new Map()
   const lost = { town: 0, village: 0, address: 0, mismatch: 0 }
   const names = Object.keys(areas)
+  const has = (town, village) => Object.hasOwn(areas[town], village.replaceAll('台', '臺'))
   let total = 0
   let count = 0
   let hidden = 0
@@ -261,13 +265,15 @@ export function buildCounty(source, got, downloadedOn, areas, previous = 0) {
     const town = names.find((t) => t === stated) ?? names.find((t) => inAddress.startsWith(t)) ?? ''
     if (!town) lost.town++
     // 對照用的清單沒有列出每個村里，各地也常有同名的村里，所以只防整批對錯
-    else if (village && !areas[town].villages.has(village) && names.some((t) => areas[t].villages.has(village))) lost.mismatch++
+    else if (village && !has(town, village) && names.some((t) => has(t, village))) lost.mismatch++
     if (!village) lost.village++
     if (!address) lost.address++
 
     // 同一地點有多個編號（例如不同樓層）時，這裡看得到的內容完全相同，只留一筆
     const point = parsePoint((source.coords ?? []).map(get))
-    const [lat, lng] = pack(plausible(point, (town ? [town] : names).map((t) => areas[t].area)) ? point : null)
+    const ok = plausible(point, areas, town, village)
+    if (point && !ok) rejected.push(`${source.county}${town}${village} ${name || kind} ${address} (${point.join(', ')})`)
+    const [lat, lng] = pack(ok ? point : null)
     const key = JSON.stringify([town, village, address, kind, name, note])
     const same = seen.get(key)
     if (same) {
@@ -351,16 +357,14 @@ async function download(source, get) {
   }
 }
 
-/** @param {{ output?: string, keep?: string[], sources?: any[], get?: typeof fetch, now?: Date, shelters?: string }} [options] */
-export async function update({ output = OUTPUT, keep = [], sources = SOURCES, get = fetch, now = new Date(), shelters = SHELTERS } = {}) {
+/** @param {{ output?: string, keep?: string[], sources?: any[], get?: typeof fetch, now?: Date, villages?: string, rejected?: string[] }} [options] */
+export async function update({ output = OUTPUT, keep = [], sources = SOURCES, get = fetch, now = new Date(), villages, rejected = [] } = {}) {
   /** @type {AirRaidFile | null} */
   const old = await readFile(output, 'utf8').then(JSON.parse, (e) => {
     if (e.code === 'ENOENT') return null
     throw e
   })
-  const official = JSON.parse(await readFile(shelters, 'utf8')).counties
-  const areasOf = (county) =>
-    Object.fromEntries(Object.entries(official[county]).filter(([t]) => t).map(([t, list]) => [t, { villages: new Set(list.map((r) => r[2])), area: areaOf(list.filter((r) => r[4]).map((r) => [r[4] / 1e5, r[5] / 1e5])) }]))
+  const official = await readVillages(villages)
   const unknown = keep.filter((c) => !old?.counties[c])
   if (unknown.length) throw new Error(`--keep 的縣市沒有舊資料可保留：${unknown.join('、')}`)
   const uncovered = Object.keys(official).filter((c) => !(c in UNAVAILABLE) && !sources.some((s) => s.county === c))
@@ -371,7 +375,7 @@ export async function update({ output = OUTPUT, keep = [], sources = SOURCES, ge
     sources.map(async (s) => {
       if (keep.includes(s.county)) return { county: s.county, list: old?.counties[s.county] }
       try {
-        return { county: s.county, list: buildCounty(s, await download(s, get), today, areasOf(s.county), old?.counties[s.county]?.count) }
+        return { county: s.county, list: buildCounty(s, await download(s, get), today, official[s.county], old?.counties[s.county]?.count, rejected) }
       } catch (e) {
         return { county: s.county, error: `${s.county}（資料集 ${s.id}）：${e.cause?.code ?? ''}${e.message}` }
       }
@@ -380,7 +384,7 @@ export async function update({ output = OUTPUT, keep = [], sources = SOURCES, ge
   const errors = results.flatMap((r) => r.error ?? [])
   if (errors.length) throw new Error(`\n${errors.join('\n')}`)
 
-  const counties = Object.fromEntries(Object.keys(official).flatMap((c) => results.filter((r) => r.county === c).map((r) => [c, r.list])))
+  const counties = Object.fromEntries(results.map((r) => [r.county, r.list]))
   /** @type {AirRaidFile} */
   const file = { count: Object.values(counties).reduce((n, c) => n + c.count, 0), unavailable: UNAVAILABLE, counties }
   const text = serialize(file)
@@ -405,8 +409,11 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     console.error('用法：npm run update:air-raid -- [--keep 縣市]…')
     process.exit(1)
   }
-  update({ keep }).then(
+  /** @type {string[]} */
+  const rejected = []
+  update({ keep, rejected }).then(
     (f) => {
+      reportRejected(rejected)
       for (const [c, x] of Object.entries(f.counties)) console.log(`${c}\t${x.count} 筆\t${x.date}（${x.basis}）\t座標 ${((x.located / x.count) * 100).toFixed(1)}%\t隱藏 ${x.hidden} 個疑似姓名\t資料集 ${x.dataset}${keep.includes(c) ? '\t沿用舊資料' : ''}`)
       console.log(`已更新：共 ${f.count} 筆。未收錄：${Object.keys(f.unavailable).join('、')}。請檢查 git diff 後再提交。`)
     },

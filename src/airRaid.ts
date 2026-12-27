@@ -1,3 +1,4 @@
+import { own } from './shelters'
 import { t } from './i18n'
 import type { Located } from './nearby'
 import { localDate, type AirRaidBasis, type PickedAirRaid } from './model'
@@ -36,10 +37,10 @@ export const loadAirRaid = async (): Promise<AirRaidData> => JSON.parse((await i
 
 /** 座標只用來排序，不放進 OfficialAirRaid，所以不會存進備份或印在卡片上 */
 function pointsIn(data: AirRaidData, county: string, town: string, village?: string): Located<OfficialAirRaid>[] {
-  const list = data.counties[county]
+  const list = own(data.counties, county)
   if (!list) return []
   const { agency, dataset, date, basis, downloadedOn } = list
-  return Object.entries(list.towns[town] ?? {})
+  return Object.entries(own(list.towns, town) ?? {})
     .filter(([v]) => village === undefined || v === village)
     .flatMap(([v, rows]) =>
       rows.map(([address, lat, lng, kind = '', name = '', note = '']) => ({

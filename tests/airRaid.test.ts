@@ -7,7 +7,7 @@ import { AIR_RAID_MB, airRaidIn, airRaidKey, dateText, isOld, loadAirRaid, locat
 import raw from '../src/data/air-raid.json?raw'
 import { TEXT_LIMITS } from '../src/model'
 import { loadShelters } from '../src/shelters'
-import { parsePoint } from '../tools/coords.mjs'
+import { kmOutside, parsePoint, plausible, readVillages } from '../tools/coords.mjs'
 import { parseOds, parseXlsx } from '../tools/tables.mjs'
 import { looksPersonal, SOURCES, UNAVAILABLE, update } from '../tools/update-air-raid.mjs'
 
@@ -43,7 +43,18 @@ describe('專案內的防空清單', async () => {
   it('畫面告知的下載量和實際相差不到 0.1 MB，且低於 3 MB', () => {
     expect(Math.abs(gzipSync(raw).length / 1e6 - Number(AIR_RAID_MB))).toBeLessThan(0.1)
   })
-  it('不存在的地區回傳空清單', () => expect(airRaidIn(data, '虛構縣', '虛構鎮')).toEqual([]))
+  it('不存在的地區回傳空清單，物件內建的名稱也一樣', () => {
+    for (const x of ['虛構縣', 'toString', '__proto__', 'constructor']) {
+      expect(airRaidIn(data, x, x)).toEqual([])
+      expect(airRaidIn(data, '臺北市', x)).toEqual([])
+      expect(airRaidIn(data, '臺北市', '大安區', x)).toEqual([])
+    }
+  })
+  it('有座標的都在所屬縣市內', async () => {
+    const villages = await readVillages()
+    const outside = locatedAirRaid(data).filter((x) => !(x.item.town ? [villages[x.item.county][x.item.town]] : Object.values(villages[x.item.county])).some((t) => Object.values(t).some((r) => kmOutside([x.lat, x.lng], r) <= 1)))
+    expect(outside.map((x) => x.item)).toEqual([])
+  })
 })
 
 describe('篩選與日期', () => {
@@ -79,6 +90,21 @@ describe('座標', () => {
     [['35.6', '139.7'], null],
     [[], null],
   ])('%j → %j', (cells, point) => expect(parsePoint(cells)).toEqual(point))
+})
+
+describe('座標是否在所屬範圍', () => {
+  // 甲區有相距約 10 公里的東里與西里
+  const box = (lng: number) => [[239900, lng - 100, 239900, lng + 100, 240100, lng + 100, 240100, lng - 100]]
+  const county = { 甲區: { 東里: box(1211000), 西里: box(1210000) } }
+  it.each<[string, [number, number], string, string, boolean]>([
+    ['村里內', [24, 121], '甲區', '西里', true],
+    ['界線外不到 1 公里', [24.015, 121], '甲區', '西里', true],
+    ['超出鄉鎮市區', [24.03, 121], '甲區', '西里', false],
+    ['同一區但在很遠的另一里', [24, 121], '甲區', '東里', false],
+    ['村里對不到時只看鄉鎮市區', [24, 121], '甲區', '虛構里', true],
+    ['沒註明鄉鎮市區時看整個縣市', [24, 121], '', '', true],
+    ['物件內建的名稱', [24, 121], '甲區', 'toString', true],
+  ])('%s', (_n, p, town, village, ok) => expect(plausible(p, county, town, village)).toBe(ok))
 })
 
 /** 最小的 ZIP，只放一個檔案 */
@@ -135,9 +161,10 @@ describe('更新腳本', () => {
     name: '名稱', village: '村里', address: '地址', note: '備註', coords: ['緯度', '經度'], date: () => ({ date: '2026', basis: 'stated' }),
   }))
   const setup = async () => {
-    const shelters = join(dir, 'shelters.json')
-    await writeFile(shelters, JSON.stringify({ counties: Object.fromEntries([...names, ...Object.keys(UNAVAILABLE)].map((c) => [c, { 甲區: [['x', '', '虛構里', 0, 2400000, 12100000]] }])) }))
-    return { shelters, output: join(dir, 'out.json') }
+    const villages = join(dir, 'villages.json')
+    const square = [239800, 1209800, 239800, 1210200, 240200, 1210200, 240200, 1209800]
+    await writeFile(villages, JSON.stringify(Object.fromEntries([...names, ...Object.keys(UNAVAILABLE)].map((c) => [c, { 甲區: { 虛構里: [square] } }]))))
+    return { villages, output: join(dir, 'out.json') }
   }
   const HEADER = '名稱,村里,地址,備註,緯度,經度'
   const good = (n = 12) => [HEADER, ...Array.from({ length: n }, (_, i) => `虛構場所${i},虛構里,甲區虛構路${i}號,,24.0,121.0`)].join('\n')
@@ -170,6 +197,8 @@ describe('更新腳本', () => {
       [{ 1: { csv: good(5) } }, /少於下限/],
       [{ 1: { csv: good(10) } }, /少一成以上/],
       [{ 1: { csv: good().replace('備註', '附註') } }, /缺少欄位：備註/],
+      [{ 1: { csv: good().replace('虛構場所0,', '虛構,場所0,') } }, /有 7 欄，應為 6 欄/],
+      [{ 1: { csv: good().replace('0號,,24.0,121.0', '0號,,24.0,121.0,') } }, /有 7 欄，應為 6 欄/],
       [{ 1: { csv: good().replace('0號,,', '0號,已停用,') } }, /沒看過的備註「已停用」/],
       [{ 1: { csv: good().replaceAll('甲區', '乙區') } }, /鄉鎮市區無法辨認/],
       [{ 1: { csv: good().replaceAll('24.0,121.0', ',') } }, /合理的座標/],

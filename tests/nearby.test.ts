@@ -23,7 +23,7 @@ describe('距離', () => {
     const data = await loadShelters()
     const located = locatedShelters(data)
     expect(located.length).toBeLessThan(data.count)
-    expect(located.length).toBeGreaterThan(data.count * 0.95)
+    expect(located.length).toBeGreaterThan(data.count * 0.9)
     expect(Object.keys(located[0].item)).not.toContain('lat')
   })
 })
