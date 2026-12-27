@@ -797,7 +797,7 @@ test('換語言後按返回再重新整理，語言不會跳掉 [手機] [語言
   await expect(page.locator('html')).toHaveAttribute('lang', 'vi')
 })
 
-test('語言和文字大小在同一行；電腦上在標題列最右邊', async ({ page }) => {
+test('語言和文字大小在同一行；最右邊是意見表單', async ({ page }) => {
   for (const [width, query, group, largest] of [
     [375, '?lang=en', 'Text size', 'Extra large'],
     [1280, '', '文字大小', '特大'],
@@ -812,12 +812,14 @@ test('語言和文字大小在同一行；電腦上在標題列最右邊', async
     await expect(sizes.last()).toHaveAccessibleName(largest)
     const row = (await page.locator('.title-row').boundingBox())!
     const last = (await sizes.last().boundingBox())!
-    expect(Math.abs(last.x + last.width - (row.x + row.width))).toBeLessThan(2)
+    const feedback = (await page.locator('.feedback').boundingBox())!
+    expect(Math.abs(feedback.x + feedback.width - (row.x + row.width))).toBeLessThan(2)
     if (width === 1280) {
       const title = (await page.getByRole('heading', { level: 1 }).boundingBox())!
       expect(lang.x).toBeGreaterThan(title.x + title.width)
-      const feedback = (await page.locator('.feedback').boundingBox())!
-      expect(lang.x).toBeGreaterThan(feedback.x + feedback.width)
+      const gap = feedback.x - (last.x + last.width)
+      expect(gap).toBeGreaterThan(0)
+      expect(gap).toBeLessThan(40)
       expect(Math.abs(title.y + title.height / 2 - (lang.y + lang.height / 2))).toBeLessThan(12)
     }
     for (const b of await sizes.all()) {
