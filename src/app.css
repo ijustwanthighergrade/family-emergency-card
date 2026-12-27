@@ -287,12 +287,33 @@ a {
   padding: 0.5rem 1rem;
   text-decoration: none;
 }
+/* 語言與文字大小同一行；放不下時（例如手機用特大字）才換行，不裁切也不縮小按鈕 */
+.prefs {
+  align-items: center;
+  container-type: inline-size;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.75rem;
+  margin: 0.5rem 0;
+}
 .language {
   align-items: center;
   display: flex;
-  flex-wrap: wrap;
-  gap: 0.25rem 0.5rem;
-  margin: 0.5rem 0;
+  gap: 0.5rem;
+  max-width: 100%;
+}
+.language label {
+  align-items: center;
+  display: flex;
+  gap: 0.375rem;
+}
+.language svg {
+  fill: none;
+  flex: none;
+  height: 1.25rem;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  width: 1.25rem;
 }
 .language select {
   max-width: 100%;
@@ -303,11 +324,37 @@ a {
   display: flex;
   flex-wrap: wrap;
   gap: 0.25rem;
-  margin: 0.5rem 0;
 }
 .text-size button {
-  min-width: 3rem;
+  min-width: 44px;
   padding: 0.25rem 0.5rem;
+}
+.size-mark {
+  display: none;
+}
+/* 窄版收起文字標籤，報讀軟體仍讀得到 */
+@container (width < 38rem) {
+  /* 選單預設會照最長的語言名稱撐寬，改用剩下的空間 */
+  .language {
+    flex: 1 1 7rem;
+    max-width: 14rem;
+    min-width: 0;
+  }
+  .language select {
+    flex: 1;
+    min-width: 0;
+  }
+  .size-mark {
+    display: inline;
+  }
+  .pref-label {
+    clip-path: inset(50%);
+    height: 1px;
+    overflow: hidden;
+    position: absolute;
+    white-space: nowrap;
+    width: 1px;
+  }
 }
 .intro,
 .hint {

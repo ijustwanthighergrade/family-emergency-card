@@ -796,3 +796,25 @@ test('換語言後按返回再重新整理，語言不會跳掉 [手機] [語言
   await page.reload()
   await expect(page.locator('html')).toHaveAttribute('lang', 'vi')
 })
+
+test('語言和文字大小在同一行，電腦和手機都是', async ({ page }) => {
+  for (const [width, query, group, largest] of [
+    [375, '?lang=en', 'Text size', 'Extra large'],
+    [1280, '', '文字大小', '特大'],
+    [768, '', '文字大小', '特大'],
+    [375, '', '文字大小', '特大'],
+  ] as const) {
+    await page.setViewportSize({ width, height: 800 })
+    await page.goto(`/${query}`)
+    const lang = (await page.getByRole('combobox', { name: '語言 Language' }).boundingBox())!
+    const sizes = page.getByRole('group', { name: group }).getByRole('button')
+    await expect(sizes).toHaveCount(3)
+    await expect(sizes.last()).toHaveAccessibleName(largest)
+    for (const b of await sizes.all()) {
+      const box = (await b.boundingBox())!
+      expect(Math.abs(box.y + box.height / 2 - (lang.y + lang.height / 2)), `${width}px`).toBeLessThan(4)
+      expect(box.x + box.width).toBeLessThanOrEqual(width)
+      expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44)
+    }
+  }
+})

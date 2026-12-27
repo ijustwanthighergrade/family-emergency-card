@@ -259,25 +259,38 @@ export function App() {
             </a>
           )}
         </div>
-        <div className="language">
-          <label htmlFor="language">
-            語言 <span lang="en">Language</span>
-          </label>
-          <select id="language" value={lang} onChange={(e) => changeLang(e.target.value as Lang)}>
-            {LANGS.map((l) => (
-              <option key={l.code} value={l.code} lang={l.tag}>
-                {l.name}
-              </option>
+        <div className="prefs">
+          <div className="language">
+            <label htmlFor="language">
+              <svg aria-hidden="true" viewBox="0 0 24 24">
+                <circle cx="12" cy="12" r="9" />
+                <ellipse cx="12" cy="12" rx="4" ry="9" />
+                <path d="M3 12h18" />
+              </svg>
+              <span className="pref-label">
+                語言 <span lang="en">Language</span>
+              </span>
+            </label>
+            <select id="language" value={lang} onChange={(e) => changeLang(e.target.value as Lang)}>
+              {LANGS.map((l) => (
+                <option key={l.code} value={l.code} lang={l.tag}>
+                  {l.name}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="text-size" role="group" aria-label={t('文字大小')}>
+            <span className="pref-label" aria-hidden="true">{t('文字大小')}</span>
+            {TEXT_SIZES.map((s, i) => (
+              <button key={s.label} type="button" aria-pressed={textSize === i} onClick={() => setTextSize(i)}>
+                {/* 手機放不下文字，改用大小不同的 A；報讀名稱仍是完整文字 */}
+                <span className="pref-label">{t(s.label)}</span>
+                <span className="size-mark" aria-hidden="true" style={{ fontSize: `${0.9 + i * 0.25}em` }}>
+                  A
+                </span>
+              </button>
             ))}
-          </select>
-        </div>
-        <div className="text-size" role="group" aria-label={t('文字大小')}>
-          <span aria-hidden="true">{t('文字大小')}</span>
-          {TEXT_SIZES.map((s, i) => (
-            <button key={s.label} type="button" aria-pressed={textSize === i} onClick={() => setTextSize(i)}>
-              {t(s.label)}
-            </button>
-          ))}
+          </div>
         </div>
         <p className="lead">{t('先和家人把電話、集合地點和照護需求寫下來，印成卡片帶在身上。先填前三項就夠用。填好後按「預覽、列印與下載」，選好版本再印出來或存檔。')}</p>
         <p className="save-line" data-testid="save-line">
