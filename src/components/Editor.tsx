@@ -1,8 +1,9 @@
-import { useId } from 'react'
+import { useId, useState } from 'react'
 import {
   CARE_FIELDS,
   careHasContent,
   contactHasContent,
+  copyMember,
   COUNT_LIMITS,
   HOUSEHOLD,
   isRole,
@@ -124,10 +125,63 @@ function Basics({ data, update, confirm, announce }: EditorProps) {
   )
 }
 
+/**
+ * 從家庭成員帶入姓名與關係。用按鈕確認，不在選單改變時就動作：
+ * 鍵盤上下鍵瀏覽選項時，部分瀏覽器會立刻觸發 change。
+ */
+function FromMember({ data, contact, onPick }: { data: CardData; contact: string; onPick: (m: Member) => void }) {
+  const id = useId()
+  const [picked, setPicked] = useState('')
+  const members = data.members.filter((m) => m.role !== 'pet' && memberText(m))
+  const member = members.find((m) => m.id === picked)
+  if (!members.length) return null
+  return (
+    <div className="field-block">
+      <label htmlFor={id}>{t('從家庭成員帶入（選填）')}</label>
+      <p className="hint" id={`${id}-hint`}>
+        {t('只會複製一次姓名與關係，之後兩邊各自修改。')}
+      </p>
+      <div className="inline">
+        <select id={id} data-skip-focus value={member ? picked : ''} aria-describedby={`${id}-hint`} onChange={(e) => setPicked(e.target.value)}>
+          <option value="">{t('請選擇')}</option>
+          {members.map((m) => (
+            <option key={m.id} value={m.id}>
+              {memberLabel(data, m.id)}
+            </option>
+          ))}
+        </select>
+        <button type="button" aria-label={t('帶入{0}', contact)} aria-disabled={!member} onClick={() => member && onPick(member)}>
+          {t('帶入')}
+        </button>
+      </div>
+    </div>
+  )
+}
+
 function Contacts({ data, update, confirm, announce }: EditorProps) {
   const focus = useListFocus()
   const set = (id: string, patch: Partial<Contact>) =>
     update((d) => ({ ...d, contacts: replace(d.contacts, id, patch) }))
+  const fill = (c: Contact, m: Member) => {
+    const { patch, replaced, kept } = copyMember(c, m)
+    const labels = { name: t('姓名或稱呼'), relation: t('關係') }
+    const run = () => {
+      set(c.id, patch)
+      // 接著要填的是電話
+      focus.ref.current?.querySelector<HTMLElement>(`[data-row="${c.id}"] input[type=tel]`)?.focus()
+      announce(t('已帶入「{0}」，請接著填電話。', memberLabel(data, m.id)))
+    }
+    if (!replaced.length) return run()
+    confirm({
+      title: t('換掉已經填的內容？'),
+      body: [
+        ...replaced.map((k) => t('{0}：「{1}」會換成「{2}」。', labels[k], c[k].trim(), patch[k]!)),
+        ...kept.map((k) => t('{0}：「{1}」不會改變。', labels[k], c[k].trim())),
+      ].join('\n'),
+      confirmLabel: t('換掉'),
+      onConfirm: run,
+    })
+  }
   const remove = (c: Contact, legend: string) => {
     const run = () => {
       focus.afterRemove(data.contacts, c.id)
@@ -150,13 +204,15 @@ function Contacts({ data, update, confirm, announce }: EditorProps) {
     >
       <p className="notice">
         <strong>{t('{0}：', t('外地聯絡人'))}</strong>
-        {t('住在其他縣市或國外、可以幫家人互相轉達消息的人。請從下面選一位標示。')}
+        {t('住在其他縣市或國外、可以幫家人互相轉達消息的人。請從下面選一位標示。')}{' '}
+        {t('同住的家人可能一起受影響，通常不適合。')}
       </p>
       <div ref={focus.ref}>
         {data.contacts.map((c, i) => {
           const legend = t('聯絡人 {0}', i + 1)
           return (
             <Row key={c.id} id={c.id} legend={legend} onRemove={() => remove(c, legend)}>
+              <FromMember data={data} contact={legend} onPick={(m) => fill(c, m)} />
               <TextField label={t('姓名或稱呼')} value={c.name} max={L.name} onChange={(name) => set(c.id, { name })} />
               <TextField
                 label={t('關係')}

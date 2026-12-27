@@ -446,6 +446,15 @@ textarea {
   flex-wrap: wrap;
   gap: 0.5rem;
 }
+.inline select {
+  flex: 1 1 12rem;
+  min-width: 0;
+  width: auto;
+}
+#confirm-body {
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
 .inline input {
   flex: 1 1 10rem;
   width: auto;

@@ -72,8 +72,10 @@ export function buildSections(data: CardData, variant: Variant): Section[] {
         .sort((a, b) => Number(b.id === data.outOfAreaContactId) - Number(a.id === data.outOfAreaContactId))
         .map((c) => ({
           heading:
-            (c.name.trim() || t('（姓名尚未填寫）')) +
-            (c.relation.trim() ? t('（{0}）', c.relation.trim()) : '') +
+            // 只有關係時（例如「爸爸」）直接用關係當標題
+            (c.name.trim()
+              ? c.name.trim() + (c.relation.trim() ? t('（{0}）', c.relation.trim()) : '')
+              : c.relation.trim() || t('（姓名尚未填寫）')) +
             (c.id === data.outOfAreaContactId ? t('【外地聯絡人】') : ''),
           fields: [field(t('電話'), c.phone, { phone: true }), ...(compact ? [] : optional(t('備註'), c.note))],
         })),

@@ -122,7 +122,7 @@ export const replace = <T extends { id: string }>(items: T[], id: string, patch:
   items.map((x) => (x.id === id ? { ...x, ...patch } : x))
 
 /**
- * 清單的焦點管理。新增後移到新項目的第一個欄位；
+ * 清單的焦點管理。新增後移到新項目的第一個欄位（跳過標了 data-skip-focus 的選填捷徑）；
  * 刪除後移到相鄰項目的外框（不叫出手機鍵盤），清單空了就移到新增按鈕。
  */
 export function useListFocus() {
@@ -136,7 +136,7 @@ export function useListFocus() {
     const row = p.row && root.querySelector<HTMLElement>(`[data-row="${p.row}"]`)
     const target = row
       ? p.input
-        ? row.querySelector<HTMLElement>('input:not([type=checkbox]), select, textarea')
+        ? row.querySelector<HTMLElement>('input:not([type=checkbox]), select:not([data-skip-focus]), textarea')
         : row
       : root.querySelector<HTMLElement>('[data-add]')
     target?.focus()

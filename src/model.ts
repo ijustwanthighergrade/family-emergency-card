@@ -267,6 +267,20 @@ export function memberLabel(data: CardData, id: string): string {
   return same ? text + t('（{0}）', t('成員 {0}', i + 1)) : text
 }
 
+/**
+ * 把成員的姓名與身分複製到聯絡人（只複製這一次，之後各自獨立）。成員沒填的那一項不動。
+ * replaced 是會被換掉的既有內容，kept 是成員沒有資料而保留的既有內容。
+ */
+export function copyMember(c: Contact, m: Member) {
+  const from = { name: m.name.trim(), relation: roleText(m) }
+  const keys = ['name', 'relation'] as const
+  return {
+    patch: Object.fromEntries(keys.filter((k) => from[k]).map((k) => [k, from[k]])) as Partial<Pick<Contact, 'name' | 'relation'>>,
+    replaced: keys.filter((k) => from[k] && filled(c[k]) && c[k].trim() !== from[k]),
+    kept: keys.filter((k) => !from[k] && filled(c[k])),
+  }
+}
+
 /** 刪除成員時一併刪除其照護資料，避免敏感資料變成無主或被誤掛到別人身上。 */
 export function removeMember(data: CardData, id: string): CardData {
   return {

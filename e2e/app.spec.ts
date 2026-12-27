@@ -651,6 +651,71 @@ test('成員身分：只選身分也算有填，照護選單、卡片、刪除�
   await page.getByLabel(/語言/).selectOption('zh')
 })
 
+test('聯絡人從家庭成員帶入：複製一次、先確認才覆寫、不影響其他欄位 [手機]', async ({ page }) => {
+  await go(page, 2)
+  const c = row(page, '聯絡人 1')
+  const from = c.getByLabel('從家庭成員帶入（選填）')
+  await expect(from).toHaveCount(0) // 還沒有可選的成員
+  await go(page, 1)
+  await row(page, '成員 1').getByLabel('姓名或暱稱').fill('小安')
+  await row(page, '成員 1').getByLabel('身分（選填）').selectOption('女兒')
+  for (const [n, role] of [[2, '爸爸'], [3, '寵物']] as const) {
+    await page.getByRole('button', { name: '新增成員' }).click()
+    await row(page, `成員 ${n}`).getByLabel('身分（選填）').selectOption(role)
+  }
+  await go(page, 2)
+  expect(await from.locator('option').allInnerTexts()).toEqual(['請選擇', '小安（女兒）', '爸爸'])
+  for (const width of [320, 375, 1280]) {
+    await page.setViewportSize({ width, height: 800 })
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+    for (const e of [from, c.getByRole('button', { name: '帶入聯絡人 1' })]) expect((await e.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  }
+  const name = c.getByLabel('姓名或稱呼')
+  const relation = c.getByLabel('關係')
+  const phone = c.getByLabel('電話')
+  const values = () => Promise.all([name, relation, phone, c.getByLabel('備註（選填）')].map((x) => x.inputValue()))
+  // 純鍵盤：選了還不會動作，按「帶入」才複製，焦點接到電話
+  await from.focus()
+  await page.keyboard.press('ArrowDown')
+  expect(await values()).toEqual(['', '', '', ''])
+  await page.keyboard.press('Tab')
+  await page.keyboard.press('Enter')
+  await expect(phone).toBeFocused()
+  await page.keyboard.type('0900-000-000')
+  await c.getByLabel('備註（選填）').fill('虛構備註')
+  expect(await values()).toEqual(['小安', '女兒', '0900-000-000', '虛構備註'])
+  await expect(c.getByLabel('設為外地聯絡人')).not.toBeChecked()
+
+  // 內容不同要先確認；取消完全不變
+  await from.selectOption('爸爸')
+  const apply = c.getByRole('button', { name: '帶入聯絡人 1' })
+  await apply.click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog).toContainText('關係：「女兒」會換成「爸爸」。')
+  await expect(dialog).toContainText('姓名或稱呼：「小安」不會改變。')
+  await dialog.getByRole('button', { name: '取消' }).click()
+  await expect(apply).toBeFocused()
+  expect(await values()).toEqual(['小安', '女兒', '0900-000-000', '虛構備註'])
+  await name.fill('')
+  await apply.click()
+  await dialog.getByRole('button', { name: '換掉' }).click()
+  await expect(phone).toBeFocused()
+  expect(await values()).toEqual(['', '爸爸', '0900-000-000', '虛構備註'])
+
+  // 之後改或刪成員，聯絡人不變；新增聯絡人時焦點仍在姓名
+  await go(page, 1)
+  await row(page, '成員 2').getByLabel('身分（選填）').selectOption('兄弟')
+  await page.getByRole('button', { name: '刪除成員 2' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: '刪除' }).click()
+  await go(page, 2)
+  expect(await values()).toEqual(['', '爸爸', '0900-000-000', '虛構備註'])
+  await page.getByRole('button', { name: '新增聯絡人' }).click()
+  await expect(row(page, '聯絡人 2').getByLabel('姓名或稱呼')).toBeFocused()
+  await page.getByRole('button', { name: '預覽、列印與下載', exact: true }).click()
+  await expect(card(page)).toContainText('爸爸')
+  await expect(card(page)).not.toContainText('姓名尚未填寫')
+})
+
 const AIR_LIST = '**/assets/air-raid-*.js'
 const air = (p: Page) => p.getByRole('region', { name: '防空避難處所（空襲用）' })
 const airList = (p: Page) => p.getByTestId('air-raid-list').getByRole('listitem')
