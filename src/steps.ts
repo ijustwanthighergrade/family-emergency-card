@@ -1,6 +1,6 @@
 import { t, type Key } from './i18n'
 import type { SaveState } from './components/DataPanel'
-import { careHasContent, type CardData } from './model'
+import { careHasContent, memberText, type CardData } from './model'
 
 export const STEP_TITLES = [
   '家庭基本資訊',
@@ -32,7 +32,7 @@ export function stepProgress(data: CardData, save: SaveState): StepProgress[] {
   const left = data.checklist.filter((i) => has(i.text) && !i.checked).length
   return [
     required([
-      ['成員姓名', data.members.some((m) => has(m.name))],
+      ['成員姓名或身分（填一個即可）', data.members.some((m) => memberText(m) !== '')],
       ['最後確認日期', has(data.confirmedOn)],
     ]),
     required([

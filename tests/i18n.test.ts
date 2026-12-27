@@ -4,7 +4,7 @@ import { buildOfflineHtml } from '../src/exportHtml'
 import { ALL_MESSAGES, LANGS, pickLang, setLang, t } from '../src/i18n'
 import { createEmptyData, translateDefaults } from '../src/model'
 import { paginate } from '../src/paginate'
-import { withShelters } from './fixtures'
+import { withAirRaid } from './fixtures'
 
 const OTHERS = LANGS.filter((l) => l.code !== 'zh')
 afterEach(() => setLang('zh'))
@@ -59,7 +59,7 @@ describe('切換語言後的資料', () => {
   })
   it.each(OTHERS.map((l) => [l.code, l.tag] as const))('%s：卡片與離線檔只有使用者填的內容是中文，分頁不遺失文字', (code, tag) => {
     setLang(code)
-    const d = translateDefaults({ ...withShelters(), careInCompact: true, careInFull: true, sheltersInCompact: true })
+    const d = translateDefaults({ ...withAirRaid(), careInCompact: true, careInFull: true, sheltersInCompact: true })
     d.lostContactPlan = '虛構約定'.repeat(200)
     const text = (s: Section[]) => s.flatMap((x) => x.entries.flatMap((e) => e.fields.map((f) => f.value))).join('')
     const sections = buildSections(d, 'compact')
@@ -69,7 +69,7 @@ describe('切換語言後的資料', () => {
     const mark = t('續・{0}', '')
     for (const l of labels) expect(l.split(mark).length).toBeLessThanOrEqual(2)
     // 剪開小卡後，來源與提醒要和場所在同一張
-    const short = { ...withShelters(), sheltersInCompact: true }
+    const short = { ...withAirRaid(), sheltersInCompact: true }
     for (let n = 1; n <= 10; n++) {
       short.shelters = Array.from({ length: n }, (_, i) => ({ ...short.shelters[0], id: `s${i}` }))
       const entries = paginate(buildSections(short, 'compact'), short.title).flat().flatMap((s) => s.entries)

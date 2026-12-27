@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { parseBackup, serializeBackup } from '../src/backup'
-import { COUNT_LIMITS, createEmptyData, newMember, removeContact, removeMember, SCHEMA_VERSION, TEXT_LIMITS } from '../src/model'
+import { COUNT_LIMITS, createEmptyData, newMember, removeContact, removeMember, ROLES, SCHEMA_VERSION, TEXT_LIMITS } from '../src/model'
 import { fictional, withAirRaid, withShelters } from './fixtures'
 import v1 from './fixtures/backup-v1.json?raw'
 
@@ -35,7 +35,7 @@ describe('舊版備份（schemaVersion 1）', () => {
     expect(old.schemaVersion).toBe(1)
     expect(parseBackup(v1)).toEqual({
       ok: true,
-      data: { ...old.data, shelters: [], airRaidPicked: [], airRaidShelters: [], sheltersInCompact: false },
+      data: { ...old.data, members: old.data.members.map((m: object) => ({ ...m, role: '', roleOther: '' })), shelters: [], airRaidPicked: [], airRaidShelters: [], sheltersInCompact: false },
     })
   })
   it('匯入後再匯出就是新版，內容相同', () => {
@@ -58,6 +58,28 @@ describe('舊版備份（schemaVersion 2）', () => {
     const { airRaidPicked: _, ...data } = withShelters()
     expect(parseBackup(JSON.stringify({ app: 'family-emergency-card', schemaVersion: 2, data }))).toEqual({ ok: true, data: { ...data, airRaidPicked: [] } })
   })
+})
+
+describe('成員身分', () => {
+  const change = (patch: object, version = SCHEMA_VERSION) =>
+    tampered((r) => {
+      r.schemaVersion = version
+      Object.assign(r.data.members[0], patch)
+    })
+  it.each([...Object.keys(ROLES), ''])('接受代碼「%s」', (role) => expect(change({ role })).toMatchObject({ ok: true, data: { members: [{ role }] } }))
+  it.each<[string, object]>([
+    ['不在清單內的代碼', { role: 'boss' }],
+    ['顯示文字', { role: '女兒' }],
+    ['物件內建屬性', { role: 'toString' }],
+    ['不是文字', { role: 1 }],
+    ['缺少身分', { role: undefined }],
+    ['缺少自填欄位', { roleOther: undefined }],
+    ['自填過長', { role: 'other', roleOther: 'x'.repeat(TEXT_LIMITS.roleOther * 2 + 1) }],
+  ])('拒絕：%s', (_n, patch) => expect(errorOf(change(patch))).toMatch(/家庭成員/))
+  it.each([1, 2])('版本 %i 一律視為未選擇', (v) =>
+    expect(change({ role: 'son', roleOther: 'x' }, v)).toMatchObject({ ok: true, data: { members: [{ role: '', roleOther: '' }] } }))
+  it('不是「其他」時不留下自填文字', () =>
+    expect(change({ role: 'son', roleOther: '虛構' })).toMatchObject({ ok: true, data: { members: [{ roleOther: '' }] } }))
 })
 
 describe('備份裡的官方防空避難處所', () => {

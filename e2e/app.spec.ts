@@ -195,7 +195,7 @@ test('AC8 照護資訊只在選擇納入時出現', async ({ page }) => {
 function longData() {
   const d = fictional()
   const long = '很長的虛構地址與說明 Mixed ABC-123 '.repeat(8) + 'Unbroken'.repeat(12)
-  d.members = Array.from({ length: 8 }, (_, i) => ({ id: `m${i}`, name: `虛構成員${i}${'長'.repeat(30)}` }))
+  d.members = Array.from({ length: 8 }, (_, i) => ({ id: `m${i}`, name: `虛構成員${i}${'長'.repeat(30)}`, role: 'roommate' as const, roleOther: '' }))
   d.contacts = Array.from({ length: 12 }, (_, i) => ({
     id: `c${i}`, name: `虛構聯絡${i}${'Long'.repeat(6)}`, relation: '關係'.repeat(10), phone: `+886 2-0000-00${String(i).padStart(2, '0')} ext. 12345`, note: long.slice(0, 300), inCompact: true,
   }))
@@ -603,6 +603,52 @@ test('避難地點：官方清單載入失敗有說明、不影響已填內容�
   await expect(page.getByLabel('縣市', { exact: true })).toBeVisible()
   await expect(page.getByRole('alert')).toHaveCount(0)
   ;(info as any).bad.length = 0 // 刻意中斷下載，瀏覽器會自己記錄一則錯誤
+})
+
+test('成員身分：只選身分也算有填，照護選單、卡片、刪除確認都看得懂 [手機] [語言]', async ({ page }) => {
+  const m = (n: number) => row(page, `成員 ${n}`)
+  const role = (n: number) => m(n).getByLabel('身分（選填）')
+  await page.setViewportSize({ width: 375, height: 800 })
+  await expect(role(1)).toHaveValue('')
+  await role(1).selectOption('女兒')
+  await page.getByRole('button', { name: '新增成員' }).click()
+  await expect(m(2).getByLabel('姓名或暱稱')).toBeFocused()
+  await role(2).selectOption('女兒')
+  await page.getByRole('button', { name: '新增成員' }).click()
+  await page.keyboard.type('小安')
+  await role(3).selectOption('其他（自己填）')
+  await m(3).getByLabel('自己填身分').fill('字'.repeat(30))
+  await expect(m(3).getByLabel('自己填身分')).toHaveValue('字'.repeat(20))
+  await m(3).getByLabel('自己填身分').fill('虛構房客')
+  await page.getByRole('button', { name: '新增成員' }).click()
+  await page.keyboard.type('小黑')
+  await role(4).selectOption('寵物')
+  await expect(m(4).getByLabel('自己填身分')).toHaveCount(0)
+  for (const width of [320, 375, 1280]) {
+    await page.setViewportSize({ width, height: 800 })
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+    expect((await role(3).boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  }
+  const labels = ['女兒（成員 1）', '女兒（成員 2）', '小安（虛構房客）', '小黑（寵物）']
+  await page.getByRole('button', { name: '預覽、列印與下載', exact: true }).click()
+  for (const x of labels) await expect(card(page)).toContainText(x)
+  await go(page, 4)
+  await page.locator('section.panel [data-add]').click()
+  const who = row(page, '照護需求 1').getByLabel('這是誰的需求')
+  expect(await who.locator('option').allInnerTexts()).toEqual(['請選擇', ...labels, '全家／寵物'])
+  await expect(page.getByText('寵物已經列在成員裡')).toBeVisible()
+  await who.selectOption('女兒（成員 2）')
+  await row(page, '照護需求 1').getByLabel('過敏').fill('虛構過敏原')
+  await go(page, 1)
+  await page.getByRole('button', { name: '刪除成員 2' }).click()
+  await expect(page.getByRole('dialog')).toContainText('刪除「女兒（成員 2）」？')
+  await expect(page.getByRole('dialog')).toContainText('1 筆照護需求也會一起刪除')
+  await page.getByRole('dialog').getByRole('button', { name: '取消' }).click()
+  // 代碼跟著語言走，自己填的不翻譯
+  await page.getByLabel(/語言/).selectOption('en')
+  await expect(card(page)).toContainText('Daughter (Member 1)')
+  await expect(card(page)).toContainText('小安 (虛構房客)')
+  await page.getByLabel(/語言/).selectOption('zh')
 })
 
 const AIR_LIST = '**/assets/air-raid-*.js'

@@ -1,6 +1,6 @@
 import { dateText, isOld } from './airRaid'
 import { getLang, t } from './i18n'
-import { airRaidHasContent, CARE_FIELDS, careHasContent, contactHasContent, memberLabel, type CardData } from './model'
+import { airRaidHasContent, CARE_FIELDS, careHasContent, contactHasContent, memberLabel, memberText, type CardData } from './model'
 import { fullAddress, hasMissingChar } from './shelters'
 
 /** 卡片的中介結構。預覽、列印、離線 HTML 都由這裡產生，確保三者內容一致。 */
@@ -59,7 +59,7 @@ export function buildSections(data: CardData, variant: Variant): Section[] {
   const members: Section = {
     title: t('家庭成員'),
     entries: orMissing(
-      data.members.filter((m) => m.name.trim()).map((m) => ({ fields: [{ value: m.name.trim() }] })),
+      data.members.filter(memberText).map((m) => ({ fields: [{ value: memberLabel(data, m.id) }] })),
     ),
   }
 

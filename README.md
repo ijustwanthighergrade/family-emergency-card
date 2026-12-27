@@ -139,7 +139,7 @@ npm run update:air-raid   # 更新各縣市防空避難處所清單
   "exportedAt": "ISO 8601",
   "data": {
     "title": "", "confirmedOn": "YYYY-MM-DD 或空字串",
-    "members": [{ "id": "", "name": "" }],
+    "members": [{ "id": "", "name": "", "role": "空字串或 src/model.ts 的 ROLES 代碼", "roleOther": "" }],
     "contacts": [{ "id": "", "name": "", "relation": "", "phone": "", "note": "", "inCompact": true }],
     "outOfAreaContactId": "聯絡人 id 或 null",
     "primaryPlace": { "name": "", "detail": "" },

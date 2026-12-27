@@ -382,6 +382,11 @@ legend {
   gap: 0.5rem;
   grid-template-columns: minmax(0, 1fr) auto;
 }
+.member-fields {
+  display: grid;
+  gap: 0.5rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+}
 .row-inline .field-block {
   margin: 0;
 }

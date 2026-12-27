@@ -2,7 +2,7 @@ import { useId, useRef, useState } from 'react'
 import { MAX_FILE_BYTES, parseBackup, serializeBackup } from '../backup'
 import { t, type Key } from '../i18n'
 import { downloadText } from '../exportHtml'
-import { careHasContent, contactHasContent, localDate, type CardData } from '../model'
+import { careHasContent, contactHasContent, localDate, memberText, type CardData } from '../model'
 import type { ConfirmRequest } from './ConfirmDialog'
 import { CheckField, Panel } from './Fields'
 
@@ -52,7 +52,7 @@ export function DataPanel(p: Props) {
       title: t('用備份檔取代目前內容？'),
       body: t(
         '備份檔有 {0} 位成員、{1} 位聯絡人、{2} 筆照護需求。目前畫面上的內容會全部被取代，無法復原。',
-        d.members.filter((m) => m.name.trim()).length,
+        d.members.filter(memberText).length,
         d.contacts.filter(contactHasContent).length,
         d.care.filter(careHasContent).length,
       ),

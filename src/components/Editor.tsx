@@ -5,24 +5,29 @@ import {
   contactHasContent,
   COUNT_LIMITS,
   HOUSEHOLD,
+  isRole,
   localDate,
   memberLabel,
+  memberText,
   newCare,
   newChecklistItem,
   newContact,
   newMember,
   removeContact,
   removeMember,
+  ROLES,
   TEXT_LIMITS as L,
   type CardData,
   type CareNeed,
   type Contact,
+  type Member,
   type Place,
 } from '../model'
 import { t } from '../i18n'
 import type { ConfirmRequest } from './ConfirmDialog'
 import { AddButton, CheckField, Panel, replace, Row, TextField, useListFocus } from './Fields'
 import { NearbyShelters } from './NearbyShelters'
+import { SelectField } from './SelectField'
 
 export interface EditorProps {
   data: CardData
@@ -34,6 +39,7 @@ export interface EditorProps {
 function Basics({ data, update, confirm, announce }: EditorProps) {
   const focus = useListFocus()
   const dateId = useId()
+  const set = (id: string, patch: Partial<Member>) => update((d) => ({ ...d, members: replace(d.members, id, patch) }))
   const remove = (id: string, legend: string) => {
     const run = () => {
       focus.afterRemove(data.members, id)
@@ -41,7 +47,8 @@ function Basics({ data, update, confirm, announce }: EditorProps) {
       announce(t('已刪除{0}', legend))
     }
     const linked = data.care.filter((c) => c.memberId === id && careHasContent(c)).length
-    const name = data.members.find((m) => m.id === id)?.name.trim()
+    const m = data.members.find((x) => x.id === id)
+    const name = m && memberText(m) && memberLabel(data, id)
     if (linked || name) {
       confirm({
         title: name ? t('刪除「{0}」？', name) : t('刪除{0}？', legend),
@@ -54,7 +61,7 @@ function Basics({ data, update, confirm, announce }: EditorProps) {
   return (
     <Panel
       step={0}
-      intro={t('可以只填暱稱。不需要身分證字號、生日或完整住址。')}
+      intro={t('姓名（可用暱稱）或身分填一個即可。不需要身分證字號、生日或完整住址。')}
     >
       <TextField
         label={t('卡片名稱')}
@@ -83,12 +90,23 @@ function Basics({ data, update, confirm, announce }: EditorProps) {
       <div ref={focus.ref}>
         {data.members.map((m, i) => (
           <Row key={m.id} id={m.id} inline legend={t('成員 {0}', i + 1)} onRemove={() => remove(m.id, t('成員 {0}', i + 1))}>
-            <TextField
-              label={t('姓名或暱稱')}
-              value={m.name}
-              max={L.name}
-              onChange={(name) => update((d) => ({ ...d, members: replace(d.members, m.id, { name }) }))}
-            />
+            <div className="member-fields">
+              <TextField label={t('姓名或暱稱')} value={m.name} max={L.name} onChange={(name) => set(m.id, { name })} />
+              <SelectField
+                label={t('身分（選填）')}
+                value={m.role}
+                options={[{ value: '', label: t('未選擇') }, ...Object.entries(ROLES).map(([value, label]) => ({ value, label: t(label) }))]}
+                onChange={(role) => set(m.id, { role: isRole(role) ? role : '', roleOther: '' })}
+              />
+              {m.role === 'other' && (
+                <TextField
+                  label={t('自己填身分')}
+                  value={m.roleOther}
+                  max={L.roleOther}
+                  onChange={(roleOther) => set(m.id, { roleOther })}
+                />
+              )}
+            </div>
           </Row>
         ))}
         <AddButton
@@ -292,6 +310,9 @@ function Care({ data, update, confirm, announce }: EditorProps) {
                   ))}
                   <option value={HOUSEHOLD}>{memberLabel(data, HOUSEHOLD)}</option>
                 </select>
+                {data.members.some((m) => m.role === 'pet') && (
+                  <p className="hint">{t('寵物已經列在成員裡，可以直接選。「全家／寵物」留給全家共用的需求，或沒有列出的寵物。')}</p>
+                )}
                 {unassigned && (
                   <p className="field-warning" id={`${sel}-warn`}>
                     {t('注意：還沒選擇是誰，卡片上會顯示「尚未指定成員」。')}

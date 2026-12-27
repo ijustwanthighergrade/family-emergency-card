@@ -5,10 +5,12 @@ import {
   CARE_FIELDS,
   COUNT_LIMITS,
   HOUSEHOLD,
+  isRole,
   SCHEMA_VERSION,
   TEXT_LIMITS,
   type CardData,
   type CareNeed,
+  type Member,
 } from './model'
 import { HAZARDS } from './shelters'
 
@@ -109,12 +111,21 @@ function place(v: unknown, where: string) {
   }
 }
 
+/** 版本 3 才有身分；更早的一律視為未選擇 */
+function role(m: Record<string, unknown>, version: number, where: string): Pick<Member, 'role' | 'roleOther'> {
+  if (version < 3) return { role: '', roleOther: '' }
+  if (m.role !== '' && !isRole(m.role)) throw new Invalid(t('「{0}」的格式不正確。', where))
+  const other = text(m.roleOther, TEXT_LIMITS.roleOther, where)
+  return { role: m.role, roleOther: m.role === 'other' ? other : '' }
+}
+
 /** 逐欄重建新物件：未知欄位一律丟棄，不把外部物件直接放進應用程式狀態。 */
-function readData(v: unknown): CardData {
+function readData(v: unknown, version: number): CardData {
   const o = obj(v, t('卡片資料'))
   const members = list(o.members, COUNT_LIMITS.members, t('家庭成員'), (m, at) => ({
     id: id(m.id, at),
     name: text(m.name, TEXT_LIMITS.name, at),
+    ...role(m, version, at),
   }))
   const contacts = list(o.contacts, COUNT_LIMITS.contacts, t('緊急聯絡人'), (c, at) => ({
     id: id(c.id, at),
@@ -219,7 +230,7 @@ export function parseBackup(raw: string): ParseResult {
         ),
       }
     }
-    return { ok: true, data: readData({ ...obj(o.data, t('卡片資料')), ...missing }) }
+    return { ok: true, data: readData({ ...obj(o.data, t('卡片資料')), ...missing }, Number(o.schemaVersion)) }
   } catch (e) {
     if (e instanceof Invalid) return { ok: false, error: t('備份檔內容有誤：{0}', e.message) }
     throw e

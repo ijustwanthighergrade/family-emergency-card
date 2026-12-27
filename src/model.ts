@@ -1,16 +1,40 @@
 import { allVersions, t, type Key } from './i18n'
 import type { Hazard } from './shelters'
 
-/** 2：加入避難地點。3：防空避難處所可從官方清單勾選。舊版備份檔與草稿仍可讀取，見 backup.ts。 */
+/** 2：加入避難地點。3：防空避難處所可從官方清單勾選，成員可選身分。舊版備份檔與草稿仍可讀取，見 backup.ts。 */
 export const SCHEMA_VERSION = 3
 export const APP_ID = 'family-emergency-card'
 
 /** 照護需求可對應某位成員，或整個家庭（例如寵物）。空字串代表尚未選擇。 */
 export const HOUSEHOLD = 'household'
 
+/** 成員的身分。存代碼，畫面上的文字跟著語言走；自己填的（other）不翻譯。 */
+export const ROLES = {
+  father: '爸爸',
+  mother: '媽媽',
+  spouse: '配偶／伴侶',
+  son: '兒子',
+  daughter: '女兒',
+  grandfather: '爺爺／外公',
+  grandmother: '奶奶／外婆',
+  brother: '兄弟',
+  sister: '姊妹',
+  relative: '其他親戚',
+  caregiver: '看護／幫傭',
+  roommate: '室友／同住的人',
+  pet: '寵物',
+  other: '其他（自己填）',
+} as const satisfies Record<string, Key>
+export type Role = keyof typeof ROLES
+export const isRole = (v: unknown): v is Role => typeof v === 'string' && Object.hasOwn(ROLES, v)
+
 export interface Member {
   id: string
   name: string
+  /** 空字串代表未選擇 */
+  role: Role | ''
+  /** 只有 role 是 other 時才有內容 */
+  roleOther: string
 }
 
 export interface Contact {
@@ -117,6 +141,7 @@ export interface CardData {
 export const TEXT_LIMITS = {
   title: 40,
   name: 40,
+  roleOther: 20,
   relation: 40,
   phone: 60,
   note: 300,
@@ -149,7 +174,7 @@ export function newId(): string {
   return Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => b.toString(16).padStart(2, '0')).join('')
 }
 
-export const newMember = (): Member => ({ id: newId(), name: '' })
+export const newMember = (): Member => ({ id: newId(), name: '', role: '', roleOther: '' })
 
 export const newContact = (): Contact => ({
   id: newId(),
@@ -221,11 +246,25 @@ export const airRaidHasContent = (a: AirRaidShelter) => filled(a.name) || filled
 export const hasShelters = (d: CardData) => d.shelters.length > 0 || d.airRaidPicked.length > 0 || d.airRaidShelters.some(airRaidHasContent)
 export const careHasContent = (c: CareNeed) => CARE_FIELDS.some(({ key }) => filled(c[key]))
 
+/** 身分的文字。沒選，或選了「其他」但沒填，都是空字串。 */
+export const roleText = (m: Member) => (m.role === 'other' ? m.roleOther.trim() : m.role && t(ROLES[m.role]))
+
+/** 「小安（女兒）」；只填一項就只有那一項，都沒填是空字串 */
+export function memberText(m: Member): string {
+  const name = m.name.trim()
+  const role = roleText(m)
+  return name && role ? name + t('（{0}）', role) : name || role
+}
+
 export function memberLabel(data: CardData, id: string): string {
   if (id === HOUSEHOLD) return t('全家／寵物')
   const i = data.members.findIndex((m) => m.id === id)
   if (i < 0) return t('尚未指定成員')
-  return data.members[i].name.trim() || t('成員 {0}（尚未填寫姓名）', i + 1)
+  const text = memberText(data.members[i])
+  if (!text) return t('成員 {0}（尚未填寫）', i + 1)
+  // 文字相同就加上編號，才分得出是哪一位
+  const same = data.members.filter((m) => memberText(m) === text).length > 1
+  return same ? text + t('（{0}）', t('成員 {0}', i + 1)) : text
 }
 
 /** 刪除成員時一併刪除其照護資料，避免敏感資料變成無主或被誤掛到別人身上。 */
