@@ -1,5 +1,6 @@
 /**
- * 產生村里界線（tools/villages.json），供兩支更新腳本檢查官方座標。行政區很少變動，需要時才執行。
+ * 產生村里界線（tools/villages.json），供兩支更新腳本檢查官方座標；同時產生鄉鎮市區名稱（src/data/towns.json）。
+ *行政區很少變動，需要時才執行。
  *   node tools/update-villages.mjs
  *
  * 來源：內政部國土測繪中心「村里界圖(TWD97經緯度)」，政府資料開放平臺資料集 7438，授權條款第 1 版。
@@ -10,6 +11,8 @@ import { fileURLToPath } from 'node:url'
 import { unzip } from './tables.mjs'
 
 const OUTPUT = fileURLToPath(new URL('./villages.json', import.meta.url))
+const TOWNS = fileURLToPath(new URL('../src/data/towns.json', import.meta.url))
+const SOURCE = fileURLToPath(new URL('../src/data/boundaries.json', import.meta.url))
 const HEADERS = { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' }
 /** 度，約 200 公尺 */
 const TOLERANCE = 0.002
@@ -66,15 +69,21 @@ function simplify(ring) {
 }
 
 const api = await (await fetch('https://data.gov.tw/api/v2/rest/dataset/7438', { headers: HEADERS })).json()
-const { license, distribution } = api.result
+const { license, distribution, title, modifiedDate } = api.result
 if (String(license) !== '1') throw new Error('授權方式改變，請先確認。')
 const url = new URL(distribution.find((d) => d.resourceFormat === 'SHP').resourceDownloadUrl)
 if (url.protocol !== 'https:' || url.hostname !== 'www.tgos.tw') throw new Error(`下載主機改為 ${url.origin}，請先確認。`)
 const r = await fetch(url, { headers: HEADERS, signal: AbortSignal.timeout(120_000) })
 if (!r.ok) throw new Error(`下載失敗：HTTP ${r.status}`)
-const files = unzip(new Uint8Array(await r.arrayBuffer()), (n) => /^VILLAGE_NLSC_\d+\.(shp|dbf)$/.test(n))
-const pick = (ext) => Buffer.from(Object.entries(files).find(([n]) => n.endsWith(ext))[1])
-const [rows, shapes] = [readDbf(pick('.dbf')), readShp(pick('.shp'))]
+// 屏東縣瑪家鄉三和村（飛地）放在另一個檔案
+const files = unzip(new Uint8Array(await r.arrayBuffer()), (n) => /^(VILLAGE_NLSC_\d+|Village_Sanhe)\.(shp|dbf)$/.test(n))
+const read = (prefix) => {
+  const pick = (ext) => Object.entries(files).find(([n]) => n.startsWith(prefix) && n.endsWith(ext))[1]
+  return { rows: readDbf(pick('.dbf')), shapes: readShp(pick('.shp')) }
+}
+const [main, sanhe] = [read('VILLAGE_NLSC_'), read('Village_Sanhe')]
+const [rows, shapes] = [[...main.rows, ...sanhe.rows], [...main.shapes, ...sanhe.shapes]]
+if (sanhe.rows.some((x) => x.VILLNAME !== '三和村')) throw new Error('三和村的檔案格式改變。')
 if (rows.length !== shapes.length || rows.length < 7700) throw new Error(`應有約 7,900 個村里，讀到 ${rows.length}／${shapes.length} 個。`)
 
 const counties = {}
@@ -89,4 +98,10 @@ const towns = Object.values(counties).reduce((n, c) => n + Object.keys(c).length
 if (Object.keys(counties).length !== 22 || towns !== 368) throw new Error(`應有 22 縣市、368 個鄉鎮市區，讀到 ${Object.keys(counties).length}、${towns} 個。`)
 const body = Object.entries(counties).map(([c, x]) => `${JSON.stringify(c)}:{\n${Object.entries(x).map(([t, y]) => `${JSON.stringify(t)}:${JSON.stringify(y)}`).join(',\n')}\n}`)
 await writeFile(OUTPUT, `{\n${body.join(',\n')}\n}\n`, 'utf8')
+// 網站只需要名稱，用來判斷地址寫的是哪個鄉鎮市區
+await writeFile(TOWNS, `${JSON.stringify(Object.fromEntries(Object.entries(counties).map(([c, x]) => [c, Object.keys(x)])))}\n`, 'utf8')
+// 網站上顯示的出處。官方沒有標示資料日期，只知道頁面何時更新
+const downloadedOn = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Taipei' }).format(new Date())
+const source = { title, agency: '內政部國土測繪中心', dataset: 7438, date: modifiedDate.slice(0, 10), basis: 'page', downloadedOn }
+await writeFile(SOURCE, `${JSON.stringify(source, null, 2)}\n`, 'utf8')
 console.log(`已更新 ${rows.length} 個村里。請檢查 git diff 後再提交。`)

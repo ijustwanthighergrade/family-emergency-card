@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises'
 import { expect, test, type Page } from '@playwright/test'
 import { serializeBackup } from '../src/backup'
 import { LANGS } from '../src/i18n'
+import { createEmptyData } from '../src/model'
 import { fictional, withShelters } from '../tests/fixtures'
 
 const KEY = 'family-emergency-card:draft'
@@ -9,6 +10,7 @@ const EVIL = `<script>window.pwned=1</script><img src=x onerror="window.pwned=1"
 
 const card = (p: Page) => p.getByTestId('card')
 const row = (p: Page, name: string) => p.getByRole('group', { name, exact: true })
+const group = (p: Page, id: string) => p.locator(`details[data-category=${id}]`)
 const stored = (p: Page) => p.evaluate(() => JSON.stringify({ ...localStorage }))
 const upload = (p: Page, body: string) =>
   p.getByLabel('匯入備份檔').setInputFiles({ name: 'b.json', mimeType: 'application/json', buffer: Buffer.from(body) })
@@ -50,7 +52,8 @@ test.afterEach(async ({ page }, info) => {
 
 test('AC1 空白狀態沒有假聯絡資訊', async ({ page }) => {
   await expect(card(page)).toContainText('尚未填寫')
-  expect(await card(page).innerText()).not.toMatch(/\d{3}/)
+  // 官方建議的「每瓶 600 毫升」不是聯絡資訊，其餘不得有三位以上的數字
+  expect((await card(page).innerText()).replace('每瓶 600 毫升', '')).not.toMatch(/\d{3}/)
   await expect(page.getByRole('navigation', { name: '填寫進度' })).not.toContainText('已填')
 })
 
@@ -268,16 +271,149 @@ test('AC11 列印按鈕呼叫瀏覽器列印；手機可開關預覽 [手機]', 
 
 test('AC11 準備清單可勾選、新增、刪除，填入今天可用', async ({ page }) => {
   await go(page, 5)
-  await page.getByLabel('已準備：手電筒').check()
-  await expect(card(page)).toContainText('☑ 已準備　手電筒')
+  await group(page, 'power').locator('summary').click()
+  await page.getByLabel('已準備：手電筒、頭燈（含電池）').check()
+  await expect(card(page)).toContainText('☑ 已準備　手電筒、頭燈（含電池）')
   await page.getByRole('button', { name: '新增項目' }).click()
   await page.keyboard.type('虛構哨子')
   await expect(card(page)).toContainText('☐ 未準備　虛構哨子')
-  await page.getByRole('button', { name: '刪除手電筒' }).click()
-  await expect(card(page)).not.toContainText('手電筒')
+  await page.getByRole('button', { name: '刪除虛構哨子' }).click()
+  await expect(card(page)).not.toContainText('虛構哨子')
+  await expect(page.getByRole('button', { name: '新增項目' })).toBeFocused()
   await go(page, 1)
   await page.getByRole('button', { name: '填入今天' }).click()
   await expect(card(page)).toContainText(/最後確認：\d{4}-\d{2}-\d{2}/)
+})
+
+test('準備清單：分類收合、選擇需要的品項、自訂品項換類別 [手機]', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 800 })
+  await go(page, 5)
+  const isOpen = (id: string) => group(page, id).evaluate((e) => (e as HTMLDetailsElement).open)
+  expect([await isOpen('food'), await isOpen('medicine'), await isOpen('care')]).toEqual([true, false, false])
+  await expect(group(page, 'food').locator('summary')).toContainText('已準備 0／3')
+  await expect(group(page, 'care').locator('summary')).toContainText('還沒選品項')
+  await expect(group(page, 'other')).toHaveCount(0)
+
+  // 整格都能點，鍵盤也能勾
+  const cell = group(page, 'food').locator('.tick').first()
+  const box = (await cell.boundingBox())!
+  expect(box.height).toBeGreaterThanOrEqual(44)
+  await cell.click({ position: { x: box.width - 4, y: box.height - 4 } })
+  await expect(group(page, 'food').locator('summary')).toContainText('已準備 1／3')
+  await group(page, 'food').getByRole('checkbox').nth(1).focus()
+  await page.keyboard.press('Space')
+  await expect(group(page, 'food').locator('summary')).toContainText('已準備 2／3')
+
+  // 不需要的拿掉，需要的加進來；焦點留在按鈕上
+  const choose = group(page, 'food').getByRole('button', { name: '選擇需要的品項' })
+  await choose.click()
+  await expect(group(page, 'food').getByRole('button', { name: '選好了' })).toBeFocused()
+  await group(page, 'food').getByLabel('放進清單：能量點心').uncheck()
+  await group(page, 'food').getByLabel(/^放進清單：飲用水：每人每日/).check()
+  await group(page, 'food').getByRole('button', { name: '選好了' }).click()
+  await expect(group(page, 'food').locator('summary')).toContainText('已準備 2／3')
+  await expect(group(page, 'food').getByText('能量點心')).toHaveCount(0)
+  await expect(group(page, 'food')).toContainText('還有 3 項建議品項沒放進清單。')
+
+  // 自訂品項預設在「其他」，可換到別類
+  await page.getByRole('button', { name: '新增項目' }).click()
+  await page.keyboard.type('虛構奶嘴')
+  await expect(group(page, 'other').locator('summary')).toContainText('已準備 0／1')
+  await page.getByLabel('項目 1 的類別').selectOption({ label: '依家人需求準備' })
+  await expect(group(page, 'other')).toHaveCount(0)
+  await page.getByRole('button', { name: '全部展開' }).click()
+  for (const id of ['food', 'medicine', 'care']) expect(await isOpen(id)).toBe(true)
+  await group(page, 'care').getByLabel('已準備：虛構奶嘴').check()
+  await page.getByRole('button', { name: '全部收合' }).click()
+  for (const id of ['food', 'medicine', 'care']) expect(await isOpen(id)).toBe(false)
+
+  await page.getByRole('button', { name: '預覽、列印與下載', exact: true }).click()
+  await expect(card(page)).toContainText('☑ 已準備　虛構奶嘴')
+  await expect(card(page)).not.toContainText('能量點心')
+  await expect(card(page)).not.toContainText('寵物：')
+})
+
+test('準備清單：同一次選擇中取消再勾回，恢復已準備；選好後或清除資料後不帶回 [手機]', async ({ page }) => {
+  await go(page, 5)
+  const food = group(page, 'food')
+  const snack = () => food.getByLabel('放進清單：能量點心')
+  const ready = () => food.getByLabel('已準備：能量點心')
+  const choose = () => food.getByRole('button', { name: '選擇需要的品項' }).click()
+  const done = () => food.getByRole('button', { name: '選好了' }).click()
+  await ready().check()
+  await choose()
+  await snack().uncheck()
+  await snack().check()
+  await done()
+  await expect(ready()).toBeChecked()
+  // 未準備的勾回來仍是未準備
+  await ready().uncheck()
+  await choose()
+  await snack().uncheck()
+  await snack().check()
+  await done()
+  await expect(ready()).not.toBeChecked()
+  // 選好了才重新加入，算新的一項
+  await ready().check()
+  await choose()
+  await snack().uncheck()
+  await done()
+  await choose()
+  await snack().check()
+  await done()
+  await expect(ready()).not.toBeChecked()
+
+  // 取消後直接去清除資料或匯入備份，都不帶回
+  for (const reset of ['clear', 'import'] as const) {
+    await ready().check()
+    await choose()
+    await snack().uncheck()
+    await go(page, 6)
+    if (reset === 'clear') {
+      await page.getByRole('button', { name: '清除全部資料' }).click()
+      await page.getByRole('dialog').getByRole('button', { name: /清除/ }).click()
+    } else await importData(page, serializeBackup(createEmptyData()))
+    await go(page, 5)
+    await expect(ready()).not.toBeChecked()
+    await choose()
+    await snack().uncheck()
+    await snack().check()
+    await done()
+    await expect(ready()).not.toBeChecked()
+  }
+})
+
+test('準備清單：一列兩項，放不下就變一欄，不溢出 [手機]', async ({ page }) => {
+  await go(page, 5)
+  await page.getByRole('button', { name: '全部展開' }).click()
+  const columns = () => page.locator('.ticks').first().evaluate((e) => getComputedStyle(e).gridTemplateColumns.split(' ').length)
+  const sizes = page.getByRole('group', { name: '文字大小' }).getByRole('button')
+  for (const [size, widths] of [[0, { 320: 1, 375: 2, 768: 2, 1280: 2 }], [1, { 320: 1, 375: 1, 768: 2, 1280: 2 }], [2, { 320: 1, 375: 1, 768: 2, 1280: 2 }]] as const) {
+    await page.setViewportSize({ width: 1280, height: 800 })
+    await sizes.nth(size).click()
+    for (const [width, want] of Object.entries(widths)) {
+      await page.setViewportSize({ width: Number(width), height: 800 })
+      expect(await columns(), `${width}px 字級 ${size}`).toBe(want)
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+      expect(await page.locator('.tick').evaluateAll((all) => all.every((e) => e.scrollWidth <= e.clientWidth && e.clientHeight >= 42))).toBe(true)
+    }
+  }
+})
+
+test('準備清單：版本 3 的草稿保留文字與勾選，不當成整類都準備好 [手機]', async ({ page }) => {
+  const root = JSON.parse(serializeBackup(fictional()))
+  root.schemaVersion = 3
+  root.data.checklist = [
+    { id: 'a', text: '飲水與食物', checked: true },
+    { id: 'b', text: '虛構自訂', checked: true },
+  ]
+  await page.evaluate(([k, v]) => localStorage.setItem(k, v), [KEY, JSON.stringify(root)])
+  await page.reload()
+  await go(page, 5)
+  await expect(group(page, 'food').locator('summary')).toContainText('已準備 1／1')
+  await expect(group(page, 'food').getByLabel('已準備：飲水與食物')).toBeChecked()
+  await expect(group(page, 'food')).toContainText('還有 6 項建議品項沒放進清單。')
+  await expect(page.getByLabel('項目 2', { exact: true })).toHaveValue('虛構自訂')
 })
 
 test('AC12 只用鍵盤完成主要流程', async ({ page }) => {
@@ -804,6 +940,89 @@ test('防空清單：沒有清單、資料較舊、日期不明、不對外開�
   await expect(page.getByText(/目前精簡版共 \d+ 張小卡/)).toBeVisible()
 })
 
+test('官方資料的問題：逐筆標示查到的事實，說明可收合，卡片只印地區不一致 [手機]', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 800 })
+  await openList(page, '高雄市', '林園區')
+  const item = (name: string) => list(page).getByRole('listitem').filter({ hasText: name })
+  await expect(item('汕尾國民小學').first()).toContainText('座標位置不在高雄市林園區內，所以沒有列入距離排序。前往前請核對地址。')
+  await expect(item('汕尾國民小學').first()).not.toContainText('地址錯誤')
+  await item('汕尾國民小學').first().getByRole('checkbox').check()
+  await expect(page.getByTestId('picked-shelters')).toContainText('官方座標可能有誤')
+
+  await page.getByLabel('縣市', { exact: true }).selectOption('基隆市')
+  await page.getByLabel('鄉鎮市區').selectOption('中正區')
+  await expect(item('台北世貿一館')).toContainText('官方清單列在基隆市，但地址寫的是臺北市，請向公所確認。')
+  await expect(item('台北世貿一館')).not.toContainText('座標')
+  await expect(item('台北世貿一館')).not.toContainText('基隆市中正區')
+  await item('台北世貿一館').getByRole('checkbox').check()
+
+  await page.getByLabel('縣市', { exact: true }).selectOption('臺東縣')
+  await page.getByLabel('鄉鎮市區').selectOption('臺東市')
+  await expect(item('空軍第737戰術戰鬥機聯隊')).toContainText('營區位置恕不敘明')
+  await expect(item('空軍第737戰術戰鬥機聯隊')).not.toContainText('座標')
+
+  const about = page.getByTestId('open-data')
+  await expect(about).toHaveCount(1)
+  await expect(about.getByText('（資料集編號 7438）')).toBeHidden()
+  await about.locator('summary').focus()
+  await page.keyboard.press('Enter')
+  await expect(about.getByText('（資料集編號 7438）')).toBeVisible()
+  await expect(about).toContainText(/資料名稱：避難收容處所點位檔來源機關：內政部消防署官方頁面：資料集編號 73242.*資料日期：不知道下載日期：\d{4}-\d{2}-\d{2}/)
+  await expect(about).toContainText('村里界圖(TWD97經緯度)')
+  await expect(about).toContainText('也未經官方認可')
+  await expect(about).toContainText(/檢查日期：\d{4}-\d{2}-\d{2}。這份清單共 \d+ 筆/)
+  await expect(about).toContainText('沒有被標示的，也不代表資料正確')
+  expect((await about.locator('summary').boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  for (const width of [320, 375]) {
+    await page.setViewportSize({ width, height: 800 })
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  }
+  // 清單收起後查不到座標問題，就不標示；草稿也不存
+  await page.getByRole('button', { name: '收起官方清單' }).click()
+  await expect(page.getByTestId('picked-shelters')).not.toContainText('官方座標可能有誤')
+  await expect(page.getByTestId('picked-shelters')).toContainText('地址寫的是臺北市')
+  await page.getByRole('button', { name: '預覽、列印與下載', exact: true }).click()
+  await expect(card(page)).toContainText('地址寫的地區（和清單不同，請向公所確認）')
+  await expect(card(page)).toContainText('汕尾國民小學')
+  await expect(card(page)).not.toContainText('座標')
+})
+
+test('公開資料說明：防空清單只列目前縣市，可展開看全部；連結不帶來源網址 [手機]', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 800 })
+  await go(page, 3)
+  await page.getByTestId('air-raid-open').click()
+  const box = page.getByTestId('open-data')
+  await expect(box).toHaveCount(1)
+  await expect(box).not.toHaveAttribute('open')
+  const summary = box.locator('summary').first()
+  await summary.focus()
+  await page.keyboard.press('Enter')
+  await expect(box).toContainText('選了有清單的縣市，這裡會顯示該縣市的來源。')
+  await air(page).getByLabel('縣市', { exact: true }).selectOption('臺北市')
+  // 換縣市不會把說明收起來
+  await expect(box.getByRole('link', { name: /^資料集編號 151681/ }).first()).toBeVisible()
+  await expect(box.getByRole('link', { name: /^資料集編號 151751/ })).toBeHidden()
+  await box.getByText('看全部縣市的來源（20 個）').click()
+  await expect(box.getByRole('link', { name: /^資料集編號 151751/ })).toBeVisible()
+  await expect(box.getByText('高雄市111年防空疏散避難設施')).toBeVisible()
+  for (const s of await box.locator('summary').all()) expect((await s.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  const links = await box.getByRole('link').evaluateAll((all) => all.map((a) => [(a as HTMLAnchorElement).href, (a as HTMLAnchorElement).rel, a.getBoundingClientRect().height] as const))
+  expect(links.length).toBeGreaterThan(21)
+  for (const [href, rel, height] of links) {
+    expect(href).toMatch(/^https:\/\/data\.gov\.tw\/(dataset\/\d+|license)$/)
+    expect(rel).toBe('noopener noreferrer')
+    expect(height).toBeGreaterThanOrEqual(44)
+  }
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+
+  await go(page, 5)
+  await expect(box).toHaveCount(1)
+  await expect(box.getByText('來源是網頁內容，沒有資料集編號。')).toBeHidden()
+  await summary.click()
+  await expect(box.getByRole('link', { name: /緊急避難包/ })).toBeVisible()
+  await expect(box.getByRole('link', { name: /政府資料開放授權條款/ })).toHaveAttribute('href', 'https://prepare.mnd.gov.tw/policies')
+})
+
 test('防空清單：載入失敗可重試', async ({ page }, info) => {
   await go(page, 3)
   await page.route(AIR_LIST, (r) => r.abort())
@@ -853,8 +1072,11 @@ test('依位置排序：按了才定位，跨縣市由近到遠，座標不留�
   expect(await geoCalls(page)).toBe(1)
   await expect(page.getByText('定位誤差約 40 公尺').first()).toBeVisible()
   await expect(page.getByText('定位誤差很大')).toHaveCount(0)
-  await expect(air(page).getByText(/不會出現在下面，不代表附近沒有：雲林縣、金門縣、花蓮縣/)).toBeVisible()
-  await expect(air(page).getByText(/另有 \d+ 筆沒有座標/)).toBeVisible()
+  await expect(air(page).getByText(/不會出現在下面，不代表附近沒有：雲林縣、金門縣$/)).toBeVisible()
+  await expect(air(page).getByText(/整份沒有座標，請用縣市查找：花蓮縣/).last()).toBeVisible()
+  await expect(air(page).getByText(/官方沒有提供座標的有 \d+ 筆/)).toBeVisible()
+  await expect(air(page).getByText(/官方座標可能有誤的有 \d+ 筆/)).toBeVisible()
+  await expect(page.getByText(/官方不公開位置的有 1 筆/)).toBeVisible()
   await expect(air(page).getByText('不是步行距離，也不代表能走到、安全或有開放')).toBeVisible()
   for (let i = 0; i < 4; i++) await air(page).getByRole('button', { name: '再顯示 20 處' }).click()
   await expect(near).toHaveCount(100)
@@ -1079,10 +1301,21 @@ for (const { code, tag, name } of LANGS.filter((l) => l.code !== 'zh')) {
     }
     for (let i = 1; i <= 6; i++) {
       await check(`step ${i}`)
+      if (i === 5) {
+        await page.locator('.panel .inline button').first().click()
+        await group(page, 'food').getByRole('button').click()
+        await check('checklist choosing')
+      }
       if (i === 3) {
         // 打開清單後，只有標明 lang 的官方原文可以是中文
         await page.locator('section.row [data-add]').first().click()
         const selects = page.locator('.shelter-filters select')
+        await selects.nth(0).selectOption('高雄市')
+        await selects.nth(1).selectOption('林園區')
+        await check('point issue')
+        await selects.nth(0).selectOption('基隆市')
+        await selects.nth(1).selectOption('中正區')
+        await check('area issue')
         await selects.nth(0).selectOption('新竹縣')
         await selects.nth(1).selectOption('-')
         await list(page).getByRole('checkbox').first().check()

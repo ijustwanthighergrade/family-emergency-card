@@ -243,6 +243,28 @@ footer {
 .guidance li {
   margin-bottom: 0.25rem;
 }
+.open-data {
+  color: #33414d;
+  font-size: 0.9rem;
+  margin: 0.75rem 0;
+}
+.open-data p {
+  margin: 0.5rem 0;
+}
+.open-data .open-data-title {
+  color: var(--navy);
+  font-weight: 600;
+  margin-top: 1rem;
+}
+.open-data a {
+  display: inline-block;
+  padding: 0.6rem 0;
+}
+.open-data ul {
+  margin: 0;
+  padding-left: 1.25rem;
+}
+.open-data summary,
 .guidance summary {
   align-content: center;
   color: var(--navy);
@@ -535,26 +557,78 @@ h2:focus-visible {
   margin: 0.75rem 0;
 }
 
-.checklist {
+/* 準備清單 */
+.category {
+  background: #fff;
+  border: 1px solid #c9d3da;
+  border-radius: 8px;
+  margin: 0.5rem 0;
+  padding: 0 0.5rem;
+}
+.category[open] {
+  padding-bottom: 0.5rem;
+}
+.category summary {
+  align-content: center;
+  color: var(--navy);
+  cursor: pointer;
+  font-weight: 600;
+  min-height: 44px;
+}
+.category .count {
+  color: #14202b;
+  font-weight: 400;
+  margin-left: 0.5rem;
+}
+.ticks,
+.custom-items {
   list-style: none;
   margin: 0;
   padding: 0;
 }
-.checklist li {
-  align-items: end;
+/* 一列兩項；放不下（字級放大、螢幕窄、外語單字較長）就變一欄，最多兩欄 */
+.ticks {
+  --cell: 7rem;
   display: grid;
   gap: 0.5rem;
-  grid-template-columns: 44px minmax(0, 1fr) auto;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, max(var(--cell), 40%)), 1fr));
   margin-bottom: 0.5rem;
 }
-.checklist .field-block {
+:root:not(:lang(zh)) .ticks {
+  --cell: 10rem;
+}
+.tick {
+  align-items: start;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  cursor: pointer;
+  display: flex;
+  gap: 0.4rem;
+  height: 100%;
+  line-height: 1.45;
+  min-height: 44px;
+  padding: 0.5rem 0.4rem;
+}
+.tick input {
+  flex: none;
+  margin-top: 0.1rem;
+}
+.tick span {
+  min-width: 0;
+}
+.custom-items li {
+  align-items: end;
+  border-bottom: 1px solid #c9d3da;
+  display: grid;
+  gap: 0.5rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  padding: 0.5rem 0;
+}
+.custom-items .field-block {
   margin: 0;
 }
-.checklist .box {
-  align-items: center;
-  display: flex;
-  height: 44px;
-  justify-content: center;
+.custom-items .remove {
+  justify-self: start;
 }
 /* 避難地點 */
 .row > h4,

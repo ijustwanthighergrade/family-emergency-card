@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { parseBackup, serializeBackup } from '../src/backup'
-import { COUNT_LIMITS, createEmptyData, newMember, removeContact, removeMember, ROLES, SCHEMA_VERSION, TEXT_LIMITS } from '../src/model'
+import { COUNT_LIMITS, createEmptyData, newMember, newSuggestedItem, removeContact, removeMember, ROLES, SCHEMA_VERSION, TEXT_LIMITS } from '../src/model'
+import { legacyCategory, SUGGESTION_KEYS } from '../src/checklist'
 import { fictional, withAirRaid, withShelters } from './fixtures'
 import v1 from './fixtures/backup-v1.json?raw'
 
@@ -35,7 +36,7 @@ describe('舊版備份（schemaVersion 1）', () => {
     expect(old.schemaVersion).toBe(1)
     expect(parseBackup(v1)).toEqual({
       ok: true,
-      data: { ...old.data, members: old.data.members.map((m: object) => ({ ...m, role: '', roleOther: '' })), shelters: [], airRaidPicked: [], airRaidShelters: [], sheltersInCompact: false },
+      data: { ...old.data, checklist: old.data.checklist.map((c: { text: string }) => ({ ...c, key: '', category: legacyCategory(c.text) })), members: old.data.members.map((m: object) => ({ ...m, role: '', roleOther: '' })), shelters: [], airRaidPicked: [], airRaidShelters: [], sheltersInCompact: false },
     })
   })
   it('匯入後再匯出就是新版，內容相同', () => {
@@ -53,9 +54,56 @@ describe('舊版備份（schemaVersion 1）', () => {
   })
 })
 
+describe('舊版準備清單（schemaVersion 1–3）', () => {
+  const old = (version: number, checklist: object[]) => {
+    const { shelters, airRaidPicked, airRaidShelters, sheltersInCompact, ...v1Data } = createEmptyData()
+    const data = { ...v1Data, ...(version > 1 && { shelters, airRaidShelters, sheltersInCompact }), ...(version > 2 && { airRaidPicked }), checklist }
+    return parseBackup(JSON.stringify({ app: 'family-emergency-card', schemaVersion: version, data }))
+  }
+  it.each([1, 2, 3])('版本 %i：文字、勾選、順序都保留，只補上類別，不替使用者勾選建議品項', (version) => {
+    const items = [
+      ['飲水與食物', true, 'food'],
+      ['必要藥品', false, 'medicine'],
+      ['手電筒', true, 'power'],
+      ['行動電源與充電線', false, 'power'],
+      ['紙本聯絡資料', true, 'papers'],
+      ['個人衛生與照護用品', false, 'hygiene'],
+      ['Flashlight', true, 'power'],
+      ['手電筒（改過）', true, 'other'],
+      ['  ', false, 'other'],
+    ] as const
+    const r = old(version, items.map(([text, checked], i) => ({ id: `c${i}`, text, checked })))
+    if (!r.ok) throw new Error(r.error)
+    expect(r.data.checklist).toEqual(items.map(([text, checked, category], i) => ({ id: `c${i}`, key: '', text, checked, category })))
+    expect(parseBackup(serializeBackup(r.data))).toEqual(r)
+  })
+  it('舊版滿 50 項仍可匯入，之後還能加入所有建議品項', () => {
+    const r = old(3, Array.from({ length: 50 }, (_, i) => ({ id: `c${i}`, text: '字'.repeat(80), checked: false })))
+    if (!r.ok) throw new Error(r.error)
+    const full = { ...r.data, checklist: [...r.data.checklist, ...SUGGESTION_KEYS.map(newSuggestedItem)] }
+    expect(parseBackup(serializeBackup(full))).toEqual({ ok: true, data: full })
+    expect(old(3, Array.from({ length: 51 }, (_, i) => ({ id: `c${i}`, text: '', checked: false }))).ok).toBe(false)
+  })
+  it.each<[string, object]>([
+    ['不認得的品項代碼', { key: 'bag-gold', text: '', category: 'food' }],
+    ['物件內建的名稱', { key: 'toString', text: '', category: 'food' }],
+    ['不認得的類別', { key: '', text: '甲', category: 'toString' }],
+    ['缺少類別', { key: '', text: '甲' }],
+    ['缺少代碼', { text: '甲', category: 'food' }],
+    ['建議品項夾帶文字', { key: 'bag-water', text: '甲', category: 'food' }],
+    ['建議品項放錯類別', { key: 'bag-water', text: '', category: 'other' }],
+    ['建議品項重複', { key: 'bag-snack', text: '', category: 'food' }],
+  ])('版本 4 拒絕：%s', (_n, item) => {
+    const data = createEmptyData()
+    const root = JSON.parse(serializeBackup(data))
+    root.data.checklist.push({ id: 'x', checked: false, ...item })
+    expect(parseBackup(JSON.stringify(root)).ok).toBe(false)
+  })
+})
+
 describe('舊版備份（schemaVersion 2）', () => {
   it('仍可匯入，官方防空清單補成空白，其餘不變', () => {
-    const { airRaidPicked: _, ...data } = withShelters()
+    const { airRaidPicked: _, ...data } = { ...withShelters(), checklist: [] }
     expect(parseBackup(JSON.stringify({ app: 'family-emergency-card', schemaVersion: 2, data }))).toEqual({ ok: true, data: { ...data, airRaidPicked: [] } })
   })
 })

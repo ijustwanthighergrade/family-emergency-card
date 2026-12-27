@@ -1,6 +1,6 @@
 import { own } from './shelters'
 import { t } from './i18n'
-import type { Located } from './nearby'
+import { toPoint, type IssueCounts, type Point } from './nearby'
 import { localDate, type AirRaidBasis, type PickedAirRaid } from './model'
 
 /** 壓縮後的下載量（MB），載入前先告訴使用者。tests/airRaid.test.ts 會核對實際大小。 */
@@ -10,6 +10,8 @@ export type OfficialAirRaid = Omit<PickedAirRaid, 'id'>
 /** 座標是度 × 100000，沒有就是 0；尾端的空字串會省略 */
 type Row = readonly [address: string, lat: number, lng: number, kind?: string, name?: string, note?: string]
 export interface CountyList {
+  /** 資料集在政府資料開放平臺的名稱 */
+  title: string
   dataset: number
   agency: string
   date: string
@@ -24,6 +26,9 @@ export interface CountyList {
 }
 export interface AirRaidData {
   count: number
+  /** 檢查座標的日期 */
+  checkedOn: string
+  issues: IssueCounts
   /** none：查不到公開清單；blocked：有公開清單，但官方網站擋下程式下載 */
   unavailable: Record<string, 'none' | 'blocked'>
   counties: Record<string, CountyList>
@@ -36,27 +41,25 @@ export interface AirRaidData {
 export const loadAirRaid = async (): Promise<AirRaidData> => JSON.parse((await import('./data/air-raid.json?raw')).default)
 
 /** 座標只用來排序，不放進 OfficialAirRaid，所以不會存進備份或印在卡片上 */
-function pointsIn(data: AirRaidData, county: string, town: string, village?: string): Located<OfficialAirRaid>[] {
+export function airRaidPoints(data: AirRaidData, county: string, town: string, village?: string): Point<OfficialAirRaid>[] {
   const list = own(data.counties, county)
   if (!list) return []
   const { agency, dataset, date, basis, downloadedOn } = list
   return Object.entries(own(list.towns, town) ?? {})
     .filter(([v]) => village === undefined || v === village)
     .flatMap(([v, rows]) =>
-      rows.map(([address, lat, lng, kind = '', name = '', note = '']) => ({
-        item: { county, town, village: v, name, kind, address, note, agency, dataset, date, basis, downloadedOn },
-        lat: lat / 1e5,
-        lng: lng / 1e5,
-      })),
+      rows.map(([address, lat, lng, kind = '', name = '', note = '']) =>
+        toPoint({ county, town, village: v, name, kind, address, note, agency, dataset, date, basis, downloadedOn }, lat, lng),
+      ),
     )
 }
 
 export const airRaidIn = (data: AirRaidData, county: string, town: string, village?: string): OfficialAirRaid[] =>
-  pointsIn(data, county, town, village).map((x) => x.item)
+  airRaidPoints(data, county, town, village).map((x) => x.item)
 
-/** 全國有座標的場所，跨縣市排序用 */
-export const locatedAirRaid = (data: AirRaidData): Located<OfficialAirRaid>[] =>
-  Object.entries(data.counties).flatMap(([c, { towns }]) => Object.keys(towns).flatMap((x) => pointsIn(data, c, x))).filter((x) => x.lat)
+/** 全國有可用座標的場所，跨縣市排序用 */
+export const locatedAirRaid = (data: AirRaidData) =>
+  Object.entries(data.counties).flatMap(([c, { towns }]) => Object.keys(towns).flatMap((x) => airRaidPoints(data, c, x))).filter((x) => !x.issue)
 
 /** 官方編號不是每個縣市都有，用全部內容比對是否同一筆 */
 export const airRaidKey = (s: OfficialAirRaid) => JSON.stringify([s.county, s.town, s.village, s.name, s.kind, s.address, s.note])

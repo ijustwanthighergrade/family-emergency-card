@@ -3,6 +3,7 @@
  *
  *   npm run update:air-raid                       下載全部縣市
  *   npm run update:air-raid -- --keep 花蓮縣      這個縣市暫時抓不到時，保留專案裡原有的資料與日期
+ *   加上 --report 資料夾                          另外產生官方資料問題清單（CSV），供回報用
  *
  * 每個縣市的格式都不同，差異集中在 SOURCES。先向政府資料開放平臺查目前的下載網址與授權，再下載檔案。
  * 任何一個縣市的任何檢查不通過就中止，舊資料不變，並列出所有失敗的縣市：
@@ -14,7 +15,8 @@ import { readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import tls from 'node:tls'
 import { fileURLToPath } from 'node:url'
-import { pack, parsePoint, plausible, readVillages, reportRejected } from './coords.mjs'
+import { checkPoint, countIssues, describeIssues, ISSUE, pack, readVillages } from './coords.mjs'
+import { writeReport } from './report.mjs'
 import { parseCsv, parseOds, parseXlsx } from './tables.mjs'
 
 const OUTPUT = fileURLToPath(new URL('../src/data/air-raid.json', import.meta.url))
@@ -73,6 +75,8 @@ const TAOYUAN = {
  * coords：座標欄，一欄或兩欄都可以，順序不拘（新北市的欄名標反了）。花蓮縣這份清單沒有座標。
  * notes：備註欄可以出現的內容。沒列到的一律中止，避免漏看「停用」之類的新標示。
  */
+/** 官方編號的欄名，前面的優先；只用在回報清單 */
+const SERIALS = ['電腦編號', '編號', 'SerialNum', 'number', 'Seq']
 const COUNTS_NOTE = /^(共有\d+處、總計可容納人數\d+人|\d+戶合計)$/
 export const SOURCES = [
   { county: '基隆市', id: 167234, coords: ['緯度(必填)', '經度(必填)'], agency: '基隆市警察局', format: 'ODS', host: 'www.klg.gov.tw', min: 950, date: fileDate,
@@ -175,9 +179,9 @@ export function looksPersonal(text, strict = false) {
 
 /**
  * @typedef {{ meta: any, resource: any, fileName: string, lastModified: string | null, preface: string }} Context
- * @typedef {[address: string, lat: number, lng: number, kind: string, name: string, note: string]} AirRaidRow 座標是度 × 100000，沒有就是 0；尾端的空字串會省略
- * @typedef {{ dataset: number, agency: string, date: string, basis: 'stated' | 'file' | 'page', downloadedOn: string, count: number, hidden: number, located: number, towns: Record<string, Record<string, AirRaidRow[]>> }} CountyList
- * @typedef {{ count: number, unavailable: Record<string, string>, counties: Record<string, CountyList> }} AirRaidFile
+ * @typedef {[address: string, lat: number, lng: number, kind: string, name: string, note: string]} AirRaidRow 座標是度 × 100000；lat 是 0 時沒有可用座標，lng 是原因（見 coords.mjs 的 ISSUE）；尾端的空字串會省略
+ * @typedef {{ dataset: number, title: string, agency: string, date: string, basis: 'stated' | 'file' | 'page', downloadedOn: string, count: number, hidden: number, located: number, towns: Record<string, Record<string, AirRaidRow[]>> }} CountyList
+ * @typedef {{ count: number, checkedOn: string, issues: import('./coords.mjs').Issues, unavailable: Record<string, string>, counties: Record<string, CountyList> }} AirRaidFile
  */
 
 /** @param {any} source @param {Uint8Array} bytes @returns {string[][]} */
@@ -197,12 +201,13 @@ function readTable(source, bytes) {
  * @param {any} source SOURCES 的其中一項
  * @param {{ bytes: Uint8Array, meta: any, resource: any, fileName: string, lastModified: string | null }} got
  * @param {string} downloadedOn YYYY-MM-DD
- * @param {import('./coords.mjs').Villages[string]} areas 這個縣市的鄉鎮市區與村里界線
+ * @param {import('./coords.mjs').Villages} borders 官方村里界線
  * @param {number} [previous] 上一版筆數
- * @param {string[]} [rejected] 座標不合理的場所會加進這裡，供人查看
+ * @param {(import('./report.mjs').Problem & { dataset: number })[]} [problems] 官方資料有問題的場所會加進這裡，供回報用
  * @returns {CountyList}
  */
-export function buildCounty(source, got, downloadedOn, areas, previous = 0, rejected = []) {
+export function buildCounty(source, got, downloadedOn, borders, previous = 0, problems = []) {
+  const areas = borders[source.county]
   const fail = (msg) => {
     throw new Error(msg)
   }
@@ -233,6 +238,7 @@ export function buildCounty(source, got, downloadedOn, areas, previous = 0, reje
   const seen = new Map()
   const lost = { town: 0, village: 0, address: 0, mismatch: 0 }
   const names = Object.keys(areas)
+  const serial = SERIALS.find((c) => header.includes(c))
   const has = (town, village) => Object.hasOwn(areas[town], village.replaceAll('台', '臺'))
   let total = 0
   let count = 0
@@ -270,14 +276,17 @@ export function buildCounty(source, got, downloadedOn, areas, previous = 0, reje
     if (!address) lost.address++
 
     // 同一地點有多個編號（例如不同樓層）時，這裡看得到的內容完全相同，只留一筆
-    const point = parsePoint((source.coords ?? []).map(get))
-    const ok = plausible(point, areas, town, village)
-    if (point && !ok) rejected.push(`${source.county}${town}${village} ${name || kind} ${address} (${point.join(', ')})`)
-    const [lat, lng] = pack(ok ? point : null)
+    const cells = (source.coords ?? []).map(get)
+    const checked = checkPoint(cells, borders, { county: source.county, town, village, address })
+    // 整份清單都沒有座標欄時不逐筆回報
+    if ((checked.issue !== null && checked.issue !== ISSUE.withheld && source.coords) || checked.other) {
+      problems.push({ dataset: source.id, serial: get(serial), county: source.county, town, village, name: name || kind, address, raw: cells.join(', '), ...checked })
+    }
+    const [lat, lng] = pack(checked)
     const key = JSON.stringify([town, village, address, kind, name, note])
     const same = seen.get(key)
     if (same) {
-      if (!same[1]) [same[1], same[2]] = [lat, lng]
+      if (!same[1] && lat) [same[1], same[2]] = [lat, lng]
       continue
     }
     const entry = [address, lat, lng, kind, name, note]
@@ -300,11 +309,13 @@ export function buildCounty(source, got, downloadedOn, areas, previous = 0, reje
   const preface = table.slice(0, at).flat().join(' ')
   const when = source.date({ ...got, preface })
   if (!when || !/^\d{4}(-(0[1-9]|1[0-2])(-(0[1-9]|[12]\d|3[01]))?)?$/.test(when.date)) fail('找不到資料日期，官方可能改了標示方式。')
+  if (!got.meta.title?.trim()) fail('資料集沒有名稱')
   if (when.date > downloadedOn || when.date < '2010') fail(`資料日期不合理：${when.date}`)
 
   const sorted = (map) => [...map].sort(([a], [b]) => Number(!a) - Number(!b) || byCode(a, b))
   return {
     dataset: source.id,
+    title: got.meta.title.trim(),
     agency: source.agency,
     ...when,
     downloadedOn,
@@ -321,6 +332,9 @@ export function buildCounty(source, got, downloadedOn, areas, previous = 0, reje
 }
 
 /** 一處一行，更新時的差異才看得懂 @param {AirRaidFile} file */
+const rowsOf = (counties) =>
+  Object.entries(counties).flatMap(([county, { towns }]) => Object.entries(towns).flatMap(([town, v]) => Object.values(v).flat().map(([address, lat, lng]) => ({ county, town, address, lat, lng }))))
+
 export function serialize({ counties, ...head }) {
   const object = (o, value) => `{\n${Object.entries(o).map(([k, v]) => `${JSON.stringify(k)}:${value(v)}`).join(',\n')}\n}`
   const list = (rows) => `[\n${rows.map((r) => JSON.stringify(r)).join(',\n')}\n]`
@@ -357,8 +371,8 @@ async function download(source, get) {
   }
 }
 
-/** @param {{ output?: string, keep?: string[], sources?: any[], get?: typeof fetch, now?: Date, villages?: string, rejected?: string[] }} [options] */
-export async function update({ output = OUTPUT, keep = [], sources = SOURCES, get = fetch, now = new Date(), villages, rejected = [] } = {}) {
+/** @param {{ output?: string, keep?: string[], sources?: any[], get?: typeof fetch, now?: Date, villages?: string, report?: string }} [options] */
+export async function update({ output = OUTPUT, keep = [], sources = SOURCES, get = fetch, now = new Date(), villages, report } = {}) {
   /** @type {AirRaidFile | null} */
   const old = await readFile(output, 'utf8').then(JSON.parse, (e) => {
     if (e.code === 'ENOENT') return null
@@ -371,11 +385,13 @@ export async function update({ output = OUTPUT, keep = [], sources = SOURCES, ge
   if (uncovered.length) throw new Error(`這些縣市沒有設定來源，也沒有說明原因：${uncovered.join('、')}`)
 
   const today = taipeiDate(now)
+  /** @type {(import('./report.mjs').Problem & { dataset: number })[]} */
+  const problems = []
   const results = await Promise.all(
     sources.map(async (s) => {
       if (keep.includes(s.county)) return { county: s.county, list: old?.counties[s.county] }
       try {
-        return { county: s.county, list: buildCounty(s, await download(s, get), today, official[s.county], old?.counties[s.county]?.count, rejected) }
+        return { county: s.county, list: buildCounty(s, await download(s, get), today, official, old?.counties[s.county]?.count, problems) }
       } catch (e) {
         return { county: s.county, error: `${s.county}（資料集 ${s.id}）：${e.cause?.code ?? ''}${e.message}` }
       }
@@ -386,11 +402,19 @@ export async function update({ output = OUTPUT, keep = [], sources = SOURCES, ge
 
   const counties = Object.fromEntries(results.map((r) => [r.county, r.list]))
   /** @type {AirRaidFile} */
-  const file = { count: Object.values(counties).reduce((n, c) => n + c.count, 0), unavailable: UNAVAILABLE, counties }
+  const file = {
+    count: Object.values(counties).reduce((n, c) => n + c.count, 0),
+    // 有縣市沿用舊資料時，那些座標是上次檢查的
+    checkedOn: keep.length && old ? old.checkedOn : today,
+    issues: countIssues(official, rowsOf(counties)),
+    unavailable: UNAVAILABLE,
+    counties,
+  }
   const text = serialize(file)
   // 行動電話，以及區碼加七、八碼的市話
   const phone = /(?<!\d)09\d{2}-?\d{3}-?\d{3}(?!\d)|\(?(?<!\d)0\d{1,2}\)?-\d{7,8}/.exec(text.replace(/"(date|downloadedOn)":"[^"]*"/g, ''))
   if (phone) throw new Error(`輸出內容疑似有電話號碼（${phone[0].slice(0, 4)}…），已中止。`)
+  if (report) await writeReport(report, '防空避難處所', null, problems, official, today)
   // 先寫暫存檔再改名：中途失敗也不會留下半份資料
   const temp = `${output}.tmp`
   try {
@@ -405,15 +429,14 @@ export async function update({ output = OUTPUT, keep = [], sources = SOURCES, ge
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const args = process.argv.slice(2)
   const keep = args.flatMap((a, i) => (args[i - 1] === '--keep' ? [a] : []))
-  if (args.length !== keep.length * 2) {
-    console.error('用法：npm run update:air-raid -- [--keep 縣市]…')
+  const report = args[args.indexOf('--report') + 1 || args.length]
+  if (args.length !== keep.length * 2 + (report ? 2 : 0)) {
+    console.error('用法：npm run update:air-raid -- [--keep 縣市]… [--report 資料夾]')
     process.exit(1)
   }
-  /** @type {string[]} */
-  const rejected = []
-  update({ keep, rejected }).then(
+  update({ keep, report }).then(
     (f) => {
-      reportRejected(rejected)
+      console.log(describeIssues(f.issues))
       for (const [c, x] of Object.entries(f.counties)) console.log(`${c}\t${x.count} 筆\t${x.date}（${x.basis}）\t座標 ${((x.located / x.count) * 100).toFixed(1)}%\t隱藏 ${x.hidden} 個疑似姓名\t資料集 ${x.dataset}${keep.includes(c) ? '\t沿用舊資料' : ''}`)
       console.log(`已更新：共 ${f.count} 筆。未收錄：${Object.keys(f.unavailable).join('、')}。請檢查 git diff 後再提交。`)
     },

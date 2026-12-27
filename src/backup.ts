@@ -1,3 +1,4 @@
+import { isCategory, isSuggestion, legacyCategory, suggestion, SUGGESTION_KEYS, type ChecklistItem } from './checklist'
 import { t } from './i18n'
 import {
   AIR_RAID_BASES,
@@ -100,6 +101,7 @@ function partialDate(v: unknown, where: string): string {
 const MISSING: Record<number, object> = {
   1: { shelters: [], airRaidPicked: [], airRaidShelters: [], sheltersInCompact: false },
   2: { airRaidPicked: [] },
+  3: {},
   [SCHEMA_VERSION]: {},
 }
 
@@ -117,6 +119,17 @@ function role(m: Record<string, unknown>, version: number, where: string): Pick<
   if (m.role !== '' && !isRole(m.role)) throw new Invalid(t('「{0}」的格式不正確。', where))
   const other = text(m.roleOther, TEXT_LIMITS.roleOther, where)
   return { role: m.role, roleOther: m.role === 'other' ? other : '' }
+}
+
+/** 版本 4 才有類別與建議品項代碼；更早的都當成自訂品項，文字與勾選原樣保留 */
+function checklistItem(c: Obj, version: number, where: string): ChecklistItem {
+  const base = { id: id(c.id, where), text: text(c.text, TEXT_LIMITS.checklist, where), checked: bool(c.checked, where) }
+  if (version < 4) return { ...base, key: '', category: legacyCategory(base.text) }
+  const { key, category } = c
+  if ((key !== '' && !isSuggestion(key)) || !isCategory(category) || (key && (base.text || category !== suggestion(key).category))) {
+    throw new Invalid(t('「{0}」的格式不正確。', where))
+  }
+  return { ...base, key, category }
 }
 
 /** 逐欄重建新物件：未知欄位一律丟棄，不把外部物件直接放進應用程式狀態。 */
@@ -148,11 +161,12 @@ function readData(v: unknown, version: number): CardData {
     ) as Omit<CareNeed, 'id' | 'memberId'>
     return { id: id(c.id, at), memberId, ...fields }
   })
-  const checklist = list(o.checklist, COUNT_LIMITS.checklist, t('準備清單'), (c, at) => ({
-    id: id(c.id, at),
-    text: text(c.text, TEXT_LIMITS.checklist, at),
-    checked: bool(c.checked, at),
-  }))
+  const checklist = list(o.checklist, COUNT_LIMITS.checklist + SUGGESTION_KEYS.length, t('準備清單'), (c, at) => checklistItem(c, version, at))
+  if (checklist.filter((i) => !i.key).length > COUNT_LIMITS.checklist) {
+    throw new Invalid(t('「{0}」超過 {1} 筆上限。', t('自訂品項'), COUNT_LIMITS.checklist))
+  }
+  const keys = checklist.flatMap((i) => i.key || [])
+  if (new Set(keys).size !== keys.length) throw new Invalid(t('「{0}」的格式不正確。', t('準備清單')))
   const out = o.outOfAreaContactId
   if (out !== null && !contacts.some((c) => c.id === out)) throw new Invalid(t('「外地聯絡人」對應的聯絡人不存在。'))
   return {

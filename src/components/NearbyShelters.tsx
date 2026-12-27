@@ -9,32 +9,34 @@ import {
   newId,
   TEXT_LIMITS as L,
   type AirRaidShelter,
-  type CardData,
 } from '../model'
 import {
   AIR_RAID_LOOKUP,
+  allShelterPoints,
   fullAddress,
   hasMissingChar,
   HAZARDS,
   loadShelters,
-  locatedShelters,
   shelterKey,
-  sheltersIn,
+  shelterPoints,
   type Hazard,
   type OfficialShelter,
   type ShelterData,
   own,
 } from '../shelters'
+import { ISSUES, type Issue } from '../nearby'
 import { paginate } from '../paginate'
 import { AirRaidList } from './AirRaidList'
 import type { EditorProps } from './Editor'
 import { AddButton, CheckField, replace, Row, TextField, useListFocus } from './Fields'
 import { ExternalLink } from './OfficialGuidance'
+import { ShelterOpenData } from './OpenData'
 import { LocationPanel, NearbyList, useLocation, type LocationControl } from './NearbySort'
 import { NO_TOWN, SelectField, ZH } from './SelectField'
+import { AreaIssue, PointIssue } from './SourceIssues'
 
 /** 場所的名稱、地址與適用災害。勾選清單與已選清單共用，兩邊看到的內容才會一致。 */
-function ShelterText({ s }: { s: OfficialShelter }) {
+function ShelterText({ s, issue }: { s: OfficialShelter; issue?: Issue | null }) {
   return (
     <span className="shelter-text">
       <strong lang={ZH}>{s.name}</strong>
@@ -49,6 +51,8 @@ function ShelterText({ s }: { s: OfficialShelter }) {
         {t('{0}：', t('適用災害'))}
         {s.hazards.map((h) => t(h)).join(t('、')) || t('官方資料未註明')}
       </span>
+      <AreaIssue s={s} />
+      <PointIssue issue={issue} s={s} />
     </span>
   )
 }
@@ -58,7 +62,9 @@ function Picker({ list, data, update, location }: { list: ShelterData; location:
   const [town, setTown] = useState('')
   const [hazard, setHazard] = useState<Hazard | ''>('')
 
-  const all = county && town ? sheltersIn(list, county, town === NO_TOWN ? '' : town) : []
+  const points = county && town ? shelterPoints(list, county, town === NO_TOWN ? '' : town) : []
+  const issues = new Map(points.map((p) => [p.item, p.issue]))
+  const all = points.map((p) => p.item)
   const shown = hazard ? all.filter((s) => s.hazards.includes(hazard)) : all
   const unlabelled = hazard ? all.filter((s) => s.hazards.length === 0).length : 0
   const picked = new Set(data.shelters.map(shelterKey))
@@ -73,8 +79,13 @@ function Picker({ list, data, update, location }: { list: ShelterData; location:
       return { ...d, shelters: [...others, { ...s, id: newId(), downloadedOn: list.downloadedOn }] }
     })
 
-  const located = useMemo(() => locatedShelters(list), [list])
-  const nearby = useMemo(() => (hazard ? located.filter((x) => x.item.hazards.includes(hazard)) : located), [located, hazard])
+  const everything = useMemo(() => allShelterPoints(list), [list])
+  // 篩選災害類別時，沒列入排序的筆數也只算符合的
+  const nearby = useMemo(() => {
+    const matched = hazard ? everything.filter((x) => x.item.hazards.includes(hazard)) : everything
+    const issues = Object.fromEntries(ISSUES.map((k) => [k, matched.filter((x) => x.issue === k).length])) as Record<Issue, number>
+    return { items: matched.filter((x) => !x.issue), issues }
+  }, [everything, hazard])
   const intro = (
     <>
       {getLang() !== 'zh' && (
@@ -102,8 +113,8 @@ function Picker({ list, data, update, location }: { list: ShelterData; location:
         <NearbyList
           key={hazard}
           at={location.state.at}
-          items={nearby}
-          unlocated={list.count - located.length}
+          items={nearby.items}
+          issues={nearby.issues}
           testId="shelter-nearby"
           itemKey={shelterKey}
           picked={picked}
@@ -160,7 +171,7 @@ function Picker({ list, data, update, location }: { list: ShelterData; location:
               <li key={key}>
                 <label className="check">
                   <input type="checkbox" checked={on} disabled={full && !on} onChange={(e) => toggle(s, e.target.checked)} />
-                  <ShelterText s={s} />
+                  <ShelterText s={s} issue={issues.get(s)} />
                 </label>
               </li>
             )
@@ -186,8 +197,11 @@ function OfficialShelters({ data, update, announce, location }: SectionProps) {
       () => setState({ kind: 'failed' }),
     )
   }
-  const outdated = (s: CardData['shelters'][number]) =>
-    state.kind === 'open' && !sheltersIn(state.list, s.county, s.town).some((x) => shelterKey(x) === shelterKey(s))
+  // 座標的問題不存進草稿與備份，清單打開時才查得到
+  const inList = useMemo(
+    () => new Map(state.kind !== 'open' ? [] : data.shelters.map((s) => [s.id, shelterPoints(state.list, s.county, s.town).find((x) => shelterKey(x.item) === shelterKey(s))])),
+    [state, data.shelters],
+  )
   const dates = [...new Set(data.shelters.map((s) => s.downloadedOn))].sort()
   const source = state.kind === 'open' ? state.list.downloadedOn : dates.join(t('、'))
 
@@ -201,8 +215,8 @@ function OfficialShelters({ data, update, announce, location }: SectionProps) {
           <ul className="shelter-list" data-testid="picked-shelters">
             {data.shelters.map((s) => (
               <li key={s.id} data-row={s.id} tabIndex={-1} aria-label={s.name}>
-                <ShelterText s={s} />
-                {outdated(s) && (
+                <ShelterText s={s} issue={inList.get(s.id)?.issue} />
+                {state.kind === 'open' && !inList.get(s.id) && (
                   <p className="field-warning">{t('注意：這一處和目前的官方清單不一致，可能已更新或移除。請刪除後重新挑選。')}</p>
                 )}
                 <button
@@ -246,7 +260,12 @@ function OfficialShelters({ data, update, announce, location }: SectionProps) {
           )}
         </p>
       )}
-      {state.kind === 'open' && <Picker list={state.list} data={data} update={update} location={location} />}
+      {state.kind === 'open' && (
+        <>
+          <ShelterOpenData list={state.list} />
+          <Picker list={state.list} data={data} update={update} location={location} />
+        </>
+      )}
       {source && (
         <p className="hint">
           {t('資料來源：內政部消防署「避難收容處所點位檔」，{0} 下載，依政府資料開放授權條款第 1 版使用。', source)}{' '}

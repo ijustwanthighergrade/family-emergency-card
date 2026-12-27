@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { buildSections, type Section } from '../src/cardView'
 import { buildOfflineHtml } from '../src/exportHtml'
-import { COUNT_LIMITS, createEmptyData, newCare, newContact, TEXT_LIMITS } from '../src/model'
+import { COUNT_LIMITS, createEmptyData, newCare, newContact, TEXT_LIMITS, newChecklistItem } from '../src/model'
 import { paginate, wrapLines } from '../src/paginate'
 import { fictional, withAirRaid, withShelters } from './fixtures'
 
@@ -17,7 +17,7 @@ describe('離線 HTML', () => {
     d.backupPlace = { name: EVIL, detail: EVIL }
     d.lostContactPlan = EVIL
     Object.assign(d.care[0], { allergies: EVIL, petNeeds: EVIL })
-    d.checklist[0].text = EVIL
+    d.checklist.push({ ...newChecklistItem(), text: EVIL })
     d.careInFull = d.careInCompact = true
     for (const v of ['full', 'compact'] as const) {
       const html = buildOfflineHtml(d, v)
@@ -83,6 +83,16 @@ describe('避難地點', () => {
     expect(all(get(s, AIR))).not.toMatch(/虛構大廈|虛構工廠|警察局/)
     const none = buildSections({ ...withAirRaid(), airRaidShelters: [] }, 'full')
     expect(get(none, AIR)).toBeUndefined()
+  })
+  it('清單所列地區和地址不同時兩個都印，地址不接上錯的地區', () => {
+    const d = withShelters()
+    d.shelters = [{ ...d.shelters[0], county: '基隆市', town: '中正區', village: '中正里', address: '台北市信義區虛構路1號' }]
+    for (const v of ['full', 'compact'] as const) {
+      const s = buildSections({ ...d, sheltersInCompact: true }, v).find((x) => x.title.startsWith('避難收容處所'))!
+      const text = s.entries[0].fields.map((f) => `${f.label}：${f.value}`).join('\n')
+      expect(text).toContain('地址：台北市信義區虛構路1號\n官方清單所列地區：基隆市\n地址寫的地區（和清單不同，請向公所確認）：臺北市')
+      expect(text).not.toContain('座標')
+    }
   })
   it('官方沒寫地址或災害類別時照實說明', () => {
     const e = get(buildSections(withShelters(), 'full'), OFFICIAL).entries[1]
