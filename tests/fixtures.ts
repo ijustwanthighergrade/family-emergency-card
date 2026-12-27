@@ -18,3 +18,15 @@ export function fictional(): CardData {
     care: [{ ...newCare(), memberId: m.id, allergies: '虛構過敏原', medicines: '虛構藥品' }],
   }
 }
+
+/** 加上避難地點。名稱與地址都是虛構的，和官方清單無關。 */
+export function withShelters(): CardData {
+  return {
+    ...fictional(),
+    shelters: [
+      { id: 's1', county: '虛構縣', town: '虛構鎮', village: '虛構里', name: '虛構國小', address: '虛構路1號', hazards: ['水災', '震災'], downloadedOn: '2026-12-27' },
+      { id: 's2', county: '虛構縣', town: '', village: '', name: '虛構活動中心', address: '', hazards: [], downloadedOn: '2026-12-27' },
+    ],
+    airRaidShelters: [{ id: 'a1', name: '虛構大樓地下室', address: '虛構街2號' }],
+  }
+}

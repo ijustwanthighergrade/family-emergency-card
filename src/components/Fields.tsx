@@ -92,6 +92,35 @@ export function CheckField(props: {
   )
 }
 
+export function Row(props: { id: string; legend: string; inline?: boolean; onRemove: () => void; children: ReactNode }) {
+  return (
+    <fieldset className={props.inline ? 'row row-inline' : 'row'} data-row={props.id} tabIndex={-1}>
+      <legend>{props.legend}</legend>
+      <div className="row-body">
+        {props.children}
+        <button type="button" className="remove" aria-label={t('刪除{0}', props.legend)} onClick={props.onRemove}>
+          {props.inline ? t('刪除') : t('刪除{0}', props.legend)}
+        </button>
+      </div>
+    </fieldset>
+  )
+}
+
+export function AddButton(props: { label: string; count: number; max: number; onAdd: () => void }) {
+  const full = props.count >= props.max
+  return (
+    <>
+      <button type="button" data-add className="add" aria-disabled={full} onClick={() => !full && props.onAdd()}>
+        ＋ {props.label}
+      </button>
+      {full && <p className="hint">{t('已達 {0} 筆上限。', props.max)}</p>}
+    </>
+  )
+}
+
+export const replace = <T extends { id: string }>(items: T[], id: string, patch: Partial<T>): T[] =>
+  items.map((x) => (x.id === id ? { ...x, ...patch } : x))
+
 /**
  * 清單的焦點管理。新增後移到新項目的第一個欄位；
  * 刪除後移到相鄰項目的外框（不叫出手機鍵盤），清單空了就移到新增按鈕。

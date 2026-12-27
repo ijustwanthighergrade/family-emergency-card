@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises'
 import { expect, test, type Page } from '@playwright/test'
 import { serializeBackup } from '../src/backup'
 import { LANGS } from '../src/i18n'
-import { fictional } from '../tests/fixtures'
+import { fictional, withShelters } from '../tests/fixtures'
 
 const KEY = 'family-emergency-card:draft'
 const EVIL = `<script>window.pwned=1</script><img src=x onerror="window.pwned=1">"'&`
@@ -203,7 +203,9 @@ function longData() {
   d.primaryPlace = { name: long.slice(0, 120), detail: long.slice(0, 300) }
   d.lostContactPlan = Array.from({ length: 40 }, (_, i) => `第${i}步虛構約定內容`).join('\n') + '計畫結尾'
   d.care = [{ ...d.care[0], memberId: 'm0', careNotes: long + '照護結尾' }]
-  d.careInFull = d.careInCompact = true
+  d.shelters = Array.from({ length: 10 }, (_, i) => ({ ...withShelters().shelters[0], id: `s${i}`, name: `虛構場所${i}${'長'.repeat(40)}`, address: `虛構路${i}號No.${i},${'Fictional'.repeat(8)}` }))
+  d.airRaidShelters = Array.from({ length: 3 }, (_, i) => ({ id: `a${i}`, name: `虛構地下室${i}${'長'.repeat(60)}`, address: long.slice(0, 150) }))
+  d.careInFull = d.careInCompact = d.sheltersInCompact = true
   return d
 }
 
@@ -216,7 +218,7 @@ test('AC9 長內容：手機不橫捲、無裁切，列印版面完整 [手機]'
   for (const v of ['完整版', '精簡版']) {
     await page.getByRole('radio', { name: v }).check()
     await noScroll()
-    for (const t of ['虛構聯絡11', '計畫結尾', '照護結尾']) await expect(card(page)).toContainText(t)
+    for (const t of ['虛構聯絡11', '計畫結尾', '虛構場所9', '虛構地下室2', '以政府當時公告為準', '照護結尾']) await expect(card(page)).toContainText(t)
     // 沒有任何元素把內容藏起來
     expect(await card(page).evaluate((el) => [...el.querySelectorAll('*')].filter((x) => x.scrollWidth > x.clientWidth + 1 && getComputedStyle(x).display !== 'inline').length)).toBe(0)
     await page.emulateMedia({ media: 'print' })
@@ -388,6 +390,10 @@ test('每一步的互動目標至少 44px，表單欄位都有標籤 [手機]', 
   for (let n = 1; n <= 6; n++) {
     await go(page, n)
     if (n === 4) await page.getByRole('button', { name: '新增照護需求' }).click()
+    if (n === 3) {
+      await openList(page)
+      await page.getByRole('button', { name: '新增防空避難處所' }).click()
+    }
     await page.getByRole('button', { name: '所有步驟' }).click()
     const issues = await page.evaluate(() =>
       [...document.querySelectorAll<HTMLElement>('summary, .link-button, button, input, select, textarea')].filter((e) => e.offsetParent).flatMap((e) => {
@@ -518,6 +524,133 @@ test('電腦版：預覽從右側開關，邊填邊更新，不遮住編輯區 [
   }
 })
 
+const LIST = '**/assets/shelters-*.js'
+const list = (p: Page) => p.getByTestId('shelter-list')
+/** 打開官方清單並選地區。用真實的官方資料，只核對畫面行為，不寫死場所名稱 */
+async function openList(p: Page, county = '桃園市', town = '中壢區') {
+  await go(p, 3)
+  await p.getByRole('button', { name: '打開官方清單' }).click()
+  await p.getByLabel('縣市', { exact: true }).selectOption(county)
+  await p.getByLabel('鄉鎮市區').selectOption(town)
+}
+
+test('避難地點：官方清單可篩選、勾選，印在完整版；精簡版由使用者決定', async ({ page }) => {
+  const loaded: string[] = []
+  page.on('request', (r) => loaded.push(r.url()))
+  await go(page, 3)
+  expect(loaded).toEqual([]) // 沒打開就不下載
+  await openList(page)
+  expect(loaded).toHaveLength(1) // 只有一個檔案，看不出選了哪個縣市
+  const total = await list(page).getByRole('listitem').count()
+  expect(total).toBeGreaterThan(50)
+  await expect(page.getByText(`共 ${total} 處`)).toBeVisible()
+  await page.getByLabel('災害類別').selectOption('海嘯')
+  const tsunami = await list(page).getByRole('listitem').count().catch(() => 0)
+  expect(tsunami).toBeLessThan(total)
+  await page.getByLabel('災害類別').selectOption('震災')
+  for (const text of await list(page).getByRole('listitem').allInnerTexts()) expect(text).toMatch(/適用災害：.*震災/)
+
+  const first = list(page).getByRole('listitem').first()
+  const name = await first.locator('strong').innerText()
+  await first.getByRole('checkbox').check()
+  await expect(card(page)).toContainText(name)
+  await expect(card(page)).toContainText(/避難收容處所（地震、水災等用，官方清單）/)
+  await expect(card(page)).toContainText(/消防署.*\d{4}-\d{2}-\d{2} 下載.*以政府當時公告為準/)
+  expect((await download(page, '下載離線 HTML')).text).toContain(name)
+
+  await page.getByRole('radio', { name: '精簡版' }).check()
+  await expect(card(page)).not.toContainText(name)
+  await expect(page.getByText('你填寫的避難地點目前不會出現在這個版本。')).toBeVisible()
+  await page.getByLabel('在精簡版放入避難地點').check()
+  await expect(page.getByLabel('把避難地點放進隨身精簡卡')).toBeChecked()
+  await expect(card(page)).toContainText(name)
+  await expect(card(page)).toContainText('以政府當時公告為準')
+
+  // 收起清單後仍看得到已選的；刪除後焦點不會遺失
+  await page.getByRole('button', { name: '收起官方清單' }).click()
+  await page.getByTestId('picked-shelters').getByRole('button', { name: `刪除${name}` }).click()
+  await expect(card(page)).not.toContainText(name)
+  await expect(page.getByRole('button', { name: '打開官方清單' })).toBeFocused()
+  expect(await stored(page)).toBe('{}')
+})
+
+test('避難地點：達到上限後不能再勾，取消一處就能換', async ({ page }) => {
+  await openList(page)
+  const boxes = list(page).getByRole('checkbox')
+  for (let i = 0; i < 10; i++) await boxes.nth(i).check()
+  await expect(boxes.nth(10)).toBeDisabled()
+  await expect(page.getByText('已達 10 筆上限。')).toBeVisible()
+  await boxes.nth(0).uncheck()
+  await boxes.nth(10).check()
+  await expect(page.getByTestId('picked-shelters').getByRole('listitem')).toHaveCount(10)
+  // 換縣市不影響已選的，也不會留著舊的鄉鎮市區
+  await page.getByLabel('縣市', { exact: true }).selectOption('連江縣')
+  await expect(page.getByLabel('鄉鎮市區')).toHaveValue('')
+  await expect(list(page)).toHaveCount(0)
+  await expect(page.getByTestId('picked-shelters').getByRole('listitem')).toHaveCount(10)
+})
+
+test('避難地點：官方清單載入失敗有說明、不影響已填內容、可以重試', async ({ page }, info) => {
+  await go(page, 3)
+  await page.getByLabel('聯絡不到彼此時').fill('虛構約定')
+  await page.route(LIST, (r) => r.abort())
+  await page.getByRole('button', { name: '打開官方清單' }).click()
+  await expect(page.getByRole('alert')).toContainText('官方清單沒有載入成功')
+  await expect(page.getByLabel('聯絡不到彼此時')).toHaveValue('虛構約定')
+  await expect(page.getByRole('button', { name: '再試一次' })).toBeFocused()
+  await page.unroute(LIST)
+  await page.getByRole('button', { name: '再試一次' }).click()
+  await expect(page.getByLabel('縣市', { exact: true })).toBeVisible()
+  await expect(page.getByRole('alert')).toHaveCount(0)
+  ;(info as any).bad.length = 0 // 刻意中斷下載，瀏覽器會自己記錄一則錯誤
+})
+
+test('防空避難處所：連到警政署、最多 3 處、標明不是官方確認', async ({ page }) => {
+  await go(page, 3)
+  const link = page.getByRole('link', { name: /到警政署網站查防空避難處所/ })
+  await expect(link).toHaveAttribute('href', 'https://adr.npa.gov.tw/')
+  await expect(link).toHaveAttribute('rel', 'noopener noreferrer')
+  const add = page.getByRole('button', { name: '新增防空避難處所' })
+  for (let i = 1; i <= 3; i++) {
+    await add.click()
+    await expect(row(page, `防空避難處所 ${i}`).getByLabel('名稱')).toBeFocused()
+    await page.keyboard.type(`虛構地下室${i}`)
+  }
+  await expect(add).toHaveAttribute('aria-disabled', 'true')
+  await row(page, '防空避難處所 1').getByLabel('地址').fill(EVIL)
+  const section = card(page).locator('section', { hasText: '防空避難處所（空襲用，家人自填）' })
+  await expect(section).toContainText('虛構地下室3')
+  await expect(section).toContainText(EVIL)
+  await expect(section).toContainText('不是官方確認的資料')
+  await expect(section).not.toContainText('消防署')
+  await page.getByRole('button', { name: '刪除防空避難處所 2' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: '刪除' }).click()
+  await expect(section).not.toContainText('虛構地下室2')
+  await expect(section).toContainText('虛構地下室3')
+})
+
+test('舊版備份與舊版草稿都能讀入；匯入的場所不在官方清單時會提醒', async ({ page }) => {
+  const v1 = await readFile('tests/fixtures/backup-v1.json', 'utf8')
+  await importData(page, v1)
+  await expect(card(page)).toContainText('虛構公園東門')
+  await page.evaluate(([k, v]) => localStorage.setItem(k, v), [KEY, v1])
+  await page.reload()
+  await expect(row(page, '成員 1').getByLabel('姓名或暱稱')).toHaveValue('虛構小安')
+  await expect(page.getByTestId('save-line')).toContainText('草稿保存在此裝置')
+  await go(page, 3)
+  await page.getByRole('button', { name: '新增防空避難處所' }).click()
+  await page.keyboard.type('虛構地下室')
+  await page.reload()
+  await go(page, 3)
+  await expect(row(page, '防空避難處所 1').getByLabel('名稱')).toHaveValue('虛構地下室')
+
+  await importData(page, serializeBackup(withShelters()))
+  await go(page, 3)
+  await expect(page.getByText(/和目前的官方清單不一致/)).toHaveCount(0)
+  await page.getByRole('button', { name: '打開官方清單' }).click()
+  await expect(page.getByText(/和目前的官方清單不一致/)).toHaveCount(2)
+})
+
 for (const [size, px] of [['標準', 18], ['大', 21], ['特大', 24]] as const) {
   test(`可讀性：320px 手機、${size}字 [手機]`, async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 640 })
@@ -554,6 +687,13 @@ for (const [size, px] of [['標準', 18], ['大', 21], ['特大', 24]] as const)
       if (tab.length === 1) {
         await go(page, Number(tab))
         await page.locator('.guidance summary').click()
+        if (tab === '3') {
+          // 全國筆數最多的一區，加上最長的英文地址
+          await page.getByRole('button', { name: '打開官方清單' }).click()
+          await page.getByLabel('縣市', { exact: true }).selectOption('臺東縣')
+          await page.getByLabel('鄉鎮市區').selectOption('成功鎮')
+          await expect(list(page)).toBeVisible()
+        }
         await page.getByRole('button', { name: '所有步驟' }).click()
       } else {
         await page.getByRole('button', { name: tab, exact: true }).click()
@@ -593,8 +733,11 @@ for (const { code, tag, name } of LANGS.filter((l) => l.code !== 'zh')) {
       const r = await page.evaluate(() => {
         document.querySelectorAll('details').forEach((d) => (d.open = true))
         // 語言選單本身保留「語言」「中文」；標示牌的「防空避難」與使用者填的內容也允許
-        const text = [...document.querySelectorAll('.app > *')].map((e) => (e as HTMLElement).innerText).join('\n')
-        const labels = [...document.querySelectorAll('[aria-label]')].map((e) => e.getAttribute('aria-label')).join('\n')
+        const official = [...document.querySelectorAll<HTMLElement>('[lang="zh-Hant-TW"]:not(option)')].map((e) => e.innerText).filter(Boolean)
+        const chosen = [...document.querySelectorAll<HTMLElement>('option[lang="zh-Hant-TW"]')].map((e) => e.textContent!)
+        let text = [...document.querySelectorAll('.app > *')].map((e) => (e as HTMLElement).innerText).join('\n')
+        for (const o of [...official, ...chosen].sort((a, b) => b.length - a.length)) text = text.replaceAll(o, '')
+        const labels = [...document.querySelectorAll('[aria-label]')].map((e) => e.getAttribute('aria-label')).join('\n').replaceAll('五峰活動中心', '')
         return {
           cjk: (text + labels + document.title).replace(/語言|中文|「防空避難」|虛構小安|｜|＋/g, '').match(/.{0,12}[\u3000-\u303f\u4e00-\u9fff\uff00-\uffef].{0,12}/g),
           fits: document.documentElement.scrollWidth <= innerWidth,
@@ -604,6 +747,16 @@ for (const { code, tag, name } of LANGS.filter((l) => l.code !== 'zh')) {
     }
     for (let i = 1; i <= 6; i++) {
       await check(`step ${i}`)
+      if (i === 3) {
+        // 打開清單後，只有標明 lang 的官方原文可以是中文
+        await page.locator('section.row [data-add]').first().click()
+        const selects = page.locator('.shelter-filters select')
+        await selects.nth(0).selectOption('新竹縣')
+        await selects.nth(1).selectOption('-')
+        await list(page).getByRole('checkbox').first().check()
+        await page.locator('section.row [data-add]').last().click()
+        await check('step 3 list')
+      }
       if (i === 1) await expect(page.locator('[data-row] input').first()).toHaveValue('虛構小安')
       if (i < 6) await page.locator('.step-buttons .primary').click()
     }

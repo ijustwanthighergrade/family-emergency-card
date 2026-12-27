@@ -2,7 +2,7 @@ import { useMemo } from 'react'
 import { buildSections, type Variant } from '../cardView'
 import { buildOfflineHtml, downloadText } from '../exportHtml'
 import { getLang, t } from '../i18n'
-import { careHasContent, localDate, type CardData } from '../model'
+import { careHasContent, hasShelters, localDate, type CardData } from '../model'
 import { paginate } from '../paginate'
 import { CardDocument } from './CardDocument'
 import { CheckField } from './Fields'
@@ -73,7 +73,7 @@ export function Preview({ data, variant, update }: Props) {
           <summary>{t('不知道選哪個？看差別')}</summary>
           <dl>
             <dt>{t('完整版')}</dt>
-            <dd>{t('印成 A4，適合放在家裡或避難包。包含成員、聯絡人與備註、集合地點、失聯約定和準備清單。')}</dd>
+            <dd>{t('印成 A4，適合放在家裡或避難包。包含成員、聯絡人與備註、集合地點、失聯約定、避難地點和準備清單。')}</dd>
             <dt>{t('精簡版')}</dt>
             <dd>
               {t('印在 A4 後沿虛線裁成約 90 × 65 公釐的小卡，適合放皮夾或書包。只有勾選的聯絡人電話、集合地點和失聯約定。')}
@@ -90,6 +90,14 @@ export function Preview({ data, variant, update }: Props) {
           hint={hasCare && !data[careKey] ? t('你填寫的照護需求目前不會出現在這個版本。') : undefined}
           onChange={(v) => update((d) => ({ ...d, [careKey]: v }))}
         />
+        {compact && (
+          <CheckField
+            label={t('在精簡版放入避難地點')}
+            checked={data.sheltersInCompact}
+            hint={hasShelters(data) && !data.sheltersInCompact ? t('你填寫的避難地點目前不會出現在這個版本。') : undefined}
+            onChange={(sheltersInCompact) => update((d) => ({ ...d, sheltersInCompact }))}
+          />
+        )}
         {pocketCount > 1 && (
           <p className="notice" data-testid="pocket-notice">
             {t('內容已分成 {0} 張小卡，文字不會被裁掉。想減少張數，可以縮短說明或少放幾位聯絡人。', pocketCount)}

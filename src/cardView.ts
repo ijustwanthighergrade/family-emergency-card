@@ -1,5 +1,6 @@
-import { t } from './i18n'
-import { CARE_FIELDS, careHasContent, contactHasContent, memberLabel, type CardData } from './model'
+import { getLang, t } from './i18n'
+import { airRaidHasContent, CARE_FIELDS, careHasContent, contactHasContent, memberLabel, type CardData } from './model'
+import { fullAddress, hasMissingChar } from './shelters'
 
 /** 卡片的中介結構。預覽、列印、離線 HTML 都由這裡產生，確保三者內容一致。 */
 export type Variant = 'full' | 'compact'
@@ -10,6 +11,8 @@ export interface Field {
   missing?: boolean
   /** 電話號碼：盡量整組移到下一行，不從中間斷開 */
   phone?: boolean
+  /** 官方中文原文：介面是其他語言時，仍標明這段是中文 */
+  zh?: boolean
 }
 
 export interface Entry {
@@ -34,6 +37,20 @@ const optional = (label: string, raw: string): Field[] => (raw.trim() ? [field(l
 
 const orMissing = (entries: Entry[]): Entry[] =>
   entries.length ? entries : [{ fields: [{ value: missingText(), missing: true }] }]
+
+/** 中文句子直接相接，其他語言中間要空一格 */
+const sentences = (...s: string[]) => s.join(getLang() === 'zh' ? '' : ' ')
+
+/**
+ * 加上來源與提醒；沒有內容時不加。隨身卡分頁只處理 entries，
+ * 所以精簡版把說明接在最後一處場所後面：一起印出來，小卡剪開後也不會只剩說明。
+ */
+function withNote(section: Section, note: string, compact: boolean): Section {
+  if (!section.entries.length) return { ...section, entries: orMissing([]) }
+  if (!compact) return { ...section, note }
+  const last = section.entries[section.entries.length - 1]
+  return { ...section, entries: [...section.entries.slice(0, -1), { ...last, fields: [...last.fields, { value: note }] }] }
+}
 
 export function buildSections(data: CardData, variant: Variant): Section[] {
   const compact = variant === 'compact'
@@ -76,6 +93,41 @@ export function buildSections(data: CardData, variant: Variant): Section[] {
     entries: [{ fields: [field(undefined, data.lostContactPlan)] }],
   }
 
+  // 三種地點分開列：家人約定的集合地點、自己填的防空避難處所、官方清單的收容處所
+  const always = t('場所不一定開放，以政府當時公告為準。')
+  const airRaid = data.airRaidShelters.filter(airRaidHasContent)
+  const dates = [...new Set(data.shelters.map((s) => s.downloadedOn))].sort().join(t('、'))
+  const shelterSections: Section[] = [
+    withNote(
+      {
+        title: t('防空避難處所（空襲用，家人自填）'),
+        entries: airRaid.map((a) => ({ fields: [field(t('名稱'), a.name), field(t('地址'), a.address)] })),
+      },
+      sentences(t('由家人自行查詢填寫，不是官方確認的資料。'), always),
+      compact,
+    ),
+    withNote(
+      {
+        title: t('避難收容處所（地震、水災等用，官方清單）'),
+        entries: data.shelters.map((s) => ({
+          fields: [
+            field(t('名稱'), s.name, { zh: true }),
+            s.address ? field(t('地址'), fullAddress(s), { zh: true }) : { label: t('地址'), value: t('官方資料沒有地址'), missing: true },
+            { label: t('適用災害'), value: s.hazards.map((h) => t(h)).join(t('、')) || t('官方資料未註明') },
+          ],
+        })),
+      },
+      compact
+        ? sentences(t('資料：內政部消防署「避難收容處所點位檔」，{0} 下載。', dates), always)
+        : sentences(
+            t('資料來源：內政部消防署「避難收容處所點位檔」，{0} 下載，依政府資料開放授權條款第 1 版使用。', dates),
+            always,
+            ...(data.shelters.some(hasMissingChar) ? [t('名稱或地址裡的「?」是官方資料原本就缺少的字。')] : []),
+          ),
+      compact,
+    ),
+  ]
+
   const includeCare = compact ? data.careInCompact : data.careInFull
   const care: Section[] = includeCare
     ? [
@@ -92,7 +144,7 @@ export function buildSections(data: CardData, variant: Variant): Section[] {
       ]
     : []
 
-  if (compact) return [contacts, places, plan, ...care]
+  if (compact) return [contacts, places, plan, ...(data.sheltersInCompact ? shelterSections : []), ...care]
 
   const checklist: Section = {
     title: t('準備清單'),
@@ -103,5 +155,5 @@ export function buildSections(data: CardData, variant: Variant): Section[] {
     ),
     note: t('清單用來提醒準備進度，不代表勾滿就能確保安全。'),
   }
-  return [members, contacts, places, plan, ...care, checklist]
+  return [members, contacts, places, plan, ...shelterSections, ...care, checklist]
 }

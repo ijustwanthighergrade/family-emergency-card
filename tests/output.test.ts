@@ -3,7 +3,7 @@ import { buildSections, type Section } from '../src/cardView'
 import { buildOfflineHtml } from '../src/exportHtml'
 import { COUNT_LIMITS, createEmptyData, newCare, newContact, TEXT_LIMITS } from '../src/model'
 import { paginate, wrapLines } from '../src/paginate'
-import { fictional } from './fixtures'
+import { fictional, withShelters } from './fixtures'
 
 const EVIL = `<script>alert(1)</script><img src=x onerror="alert(1)"></style></title>"'&`
 
@@ -56,6 +56,47 @@ describe('卡片內容', () => {
   })
 })
 
+describe('避難地點', () => {
+  const AIR = '防空避難處所（空襲用，家人自填）'
+  const OFFICIAL = '避難收容處所（地震、水災等用，官方清單）'
+  const all = (s: Section) => JSON.stringify(s)
+  const get = (sections: Section[], title: string) => sections.find((s) => s.title === title)!
+
+  it('完整版把集合地點、自填、官方三種分開，自填的不會寫成官方', () => {
+    const s = buildSections(withShelters(), 'full')
+    expect(all(get(s, '集合地點（家人約定）'))).not.toMatch(/虛構國小|虛構大樓地下室/)
+    expect(all(get(s, AIR))).toContain('虛構大樓地下室')
+    expect(all(get(s, AIR))).toContain('不是官方確認的資料')
+    expect(all(get(s, AIR))).not.toMatch(/虛構國小|消防署/)
+    expect(all(get(s, OFFICIAL))).toMatch(/虛構國小.*虛構縣虛構鎮虛構里 虛構路1號.*水災、震災/)
+    expect(all(get(s, OFFICIAL))).not.toContain('虛構大樓地下室')
+    expect(get(s, OFFICIAL).note).toMatch(/消防署.*2026-12-27 下載.*以政府當時公告為準/)
+  })
+  it('官方沒寫地址或災害類別時照實說明', () => {
+    const e = get(buildSections(withShelters(), 'full'), OFFICIAL).entries[1]
+    expect(e.fields.map((f) => f.value)).toEqual(['虛構活動中心', '官方資料沒有地址', '官方資料未註明'])
+  })
+  it('官方資料有缺字時加註說明', () => {
+    const d = withShelters()
+    const note = () => get(buildSections(d, 'full'), OFFICIAL).note
+    expect(note()).not.toContain('缺少的字')
+    d.shelters[0].name = '虛構?國小'
+    expect(note()).toContain('「?」是官方資料原本就缺少的字')
+  })
+  it('精簡版預設不放；勾選後連來源與提醒一起分頁', () => {
+    const d = withShelters()
+    const text = () => all(paginate(buildSections(d, 'compact'), '卡').flat() as never)
+    expect(text()).not.toMatch(/虛構國小|虛構大樓/)
+    d.sheltersInCompact = true
+    expect(text()).toMatch(/虛構大樓地下室.*不是官方確認.*虛構國小.*2026-12-27 下載.*以政府當時公告為準/)
+  })
+  it('沒填時只顯示尚未填寫，不附來源', () => {
+    for (const title of [AIR, OFFICIAL]) {
+      expect(get(buildSections(createEmptyData(), 'full'), title)).toEqual({ title, entries: [{ fields: [{ value: '尚未填寫', missing: true }] }] })
+    }
+  })
+})
+
 describe('隨身卡分頁', () => {
   /** 去除續卡加上的標記後，依序接回所有欄位值 */
   const allText = (sections: Section[]) =>
@@ -91,6 +132,18 @@ describe('隨身卡分頁', () => {
     d.outOfAreaContactId = null
     d.primaryPlace = { name: fill(TEXT_LIMITS.place), detail: fill(TEXT_LIMITS.placeDetail) }
     d.lostContactPlan = fill(TEXT_LIMITS.plan)
+    d.sheltersInCompact = true
+    d.shelters = Array.from({ length: COUNT_LIMITS.shelters }, (_, i) => ({
+      ...withShelters().shelters[0],
+      id: `s${i}`,
+      name: fill(TEXT_LIMITS.shelterName),
+      address: fill(TEXT_LIMITS.shelterAddress),
+    }))
+    d.airRaidShelters = Array.from({ length: COUNT_LIMITS.airRaidShelters }, (_, i) => ({
+      id: `a${i}`,
+      name: fill(TEXT_LIMITS.shelterName),
+      address: fill(TEXT_LIMITS.shelterAddress),
+    }))
     d.care = [{ ...newCare(), memberId: d.members[0].id, allergies: fill(TEXT_LIMITS.care), petNeeds: fill(TEXT_LIMITS.care) }]
     const sections = buildSections(d, 'compact')
     const cards = paginate(sections, fill(TEXT_LIMITS.title))

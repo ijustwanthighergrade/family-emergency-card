@@ -1,6 +1,8 @@
 import { allVersions, t, type Key } from './i18n'
+import type { Hazard } from './shelters'
 
-export const SCHEMA_VERSION = 1
+/** 2：加入避難地點。版本 1 的備份檔與草稿仍可讀取，見 backup.ts。 */
+export const SCHEMA_VERSION = 2
 export const APP_ID = 'family-emergency-card'
 
 /** 照護需求可對應某位成員，或整個家庭（例如寵物）。空字串代表尚未選擇。 */
@@ -24,6 +26,27 @@ export interface Contact {
 export interface Place {
   name: string
   detail: string
+}
+
+/** 使用者自己查、自己填的防空避難處所。不是官方資料，卡片上必須標明。 */
+export interface AirRaidShelter {
+  id: string
+  name: string
+  address: string
+}
+
+/** 從官方清單勾選的避難收容處所。存下當時的內容，之後清單更新也不會悄悄改變卡片。 */
+export interface PickedShelter {
+  id: string
+  county: string
+  /** 官方資料有一筆沒註明鄉鎮市區，此時為空字串 */
+  town: string
+  village: string
+  name: string
+  address: string
+  hazards: Hazard[]
+  /** 官方資料的下載日期，YYYY-MM-DD */
+  downloadedOn: string
 }
 
 export interface CareNeed {
@@ -54,6 +77,9 @@ export interface CardData {
   primaryPlace: Place
   backupPlace: Place
   lostContactPlan: string
+  shelters: PickedShelter[]
+  airRaidShelters: AirRaidShelter[]
+  sheltersInCompact: boolean
   care: CareNeed[]
   checklist: ChecklistItem[]
   careInFull: boolean
@@ -69,12 +95,16 @@ export const TEXT_LIMITS = {
   note: 300,
   place: 120,
   placeDetail: 300,
+  area: 10,
+  village: 20,
+  shelterName: 80,
+  shelterAddress: 150,
   plan: 1000,
   care: 500,
   checklist: 80,
 } as const
 
-export const COUNT_LIMITS = { members: 20, contacts: 20, care: 20, checklist: 50 } as const
+export const COUNT_LIMITS = { members: 20, contacts: 20, care: 20, checklist: 50, shelters: 10, airRaidShelters: 3 } as const
 
 export const CARE_FIELDS = [
   { key: 'allergies', label: '過敏' },
@@ -100,6 +130,8 @@ export const newContact = (): Contact => ({
   note: '',
   inCompact: true,
 })
+
+export const newAirRaidShelter = (): AirRaidShelter => ({ id: newId(), name: '', address: '' })
 
 export const newCare = (): CareNeed => ({
   id: newId(),
@@ -127,6 +159,9 @@ export function createEmptyData(): CardData {
     primaryPlace: { name: '', detail: '' },
     backupPlace: { name: '', detail: '' },
     lostContactPlan: '',
+    shelters: [],
+    airRaidShelters: [],
+    sheltersInCompact: false,
     care: [],
     checklist: BASE_CHECKLIST.map((k) => newChecklistItem(t(k))),
     careInFull: false,
@@ -152,6 +187,8 @@ export function translateDefaults(data: CardData): CardData {
 const filled = (s: string) => s.trim() !== ''
 
 export const contactHasContent = (c: Contact) => [c.name, c.relation, c.phone, c.note].some(filled)
+export const airRaidHasContent = (a: AirRaidShelter) => filled(a.name) || filled(a.address)
+export const hasShelters = (d: CardData) => d.shelters.length > 0 || d.airRaidShelters.some(airRaidHasContent)
 export const careHasContent = (c: CareNeed) => CARE_FIELDS.some(({ key }) => filled(c[key]))
 
 export function memberLabel(data: CardData, id: string): string {

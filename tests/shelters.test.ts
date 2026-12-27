@@ -1,0 +1,125 @@
+import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { TEXT_LIMITS } from '../src/model'
+import { fullAddress, HAZARDS, loadShelters, shelterKey, sheltersIn, type OfficialShelter } from '../src/shelters'
+import { buildShelters, HAZARDS as TOOL_HAZARDS, parseCsv, update } from '../tools/update-shelters.mjs'
+
+describe('專案內的官方清單', async () => {
+  const data = await loadShelters()
+  const all = Object.entries(data.counties).flatMap(([c, towns]) => Object.keys(towns).flatMap((x) => sheltersIn(data, c, x)))
+
+  it('筆數、縣市與日期完整', () => {
+    expect(all).toHaveLength(data.count)
+    expect(data.count).toBeGreaterThan(5000)
+    expect(Object.keys(data.counties)).toHaveLength(22)
+    expect(data.downloadedOn).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+  })
+  it('災害類別的順序和更新腳本一致', () => {
+    expect(data.hazards).toEqual([...HAZARDS])
+    expect(TOOL_HAZARDS).toEqual([...HAZARDS])
+  })
+  it('沒有管理人欄位或電話', () => {
+    const text = JSON.stringify(data)
+    expect(text).not.toContain('管理人')
+    // 行動電話，以及區碼加七、八碼的市話；地號（0973-0000號）不算
+    expect(text).not.toMatch(/09\d{2}-?\d{3}-?\d{3}|\(?0\d{1,2}\)?-\d{7,8}/)
+  })
+  it('每一筆都放得進備份格式，而且不重複', () => {
+    for (const s of all) {
+      expect(s.name).not.toBe('')
+      expect(s.name.length).toBeLessThanOrEqual(TEXT_LIMITS.shelterName)
+      expect(s.address.length).toBeLessThanOrEqual(TEXT_LIMITS.shelterAddress)
+      expect(s.village.length).toBeLessThanOrEqual(TEXT_LIMITS.village)
+    }
+    expect(new Set(all.map(shelterKey)).size).toBe(all.length)
+  })
+  it('不存在的地區回傳空清單', () => expect(sheltersIn(data, '虛構縣', '虛構鎮')).toEqual([]))
+})
+
+describe('補上行政區', () => {
+  const at = (address: string, extra: Partial<OfficialShelter> = {}) =>
+    fullAddress({ county: '臺東縣', town: '虛構鄉', village: '虛構村', name: '', address, hazards: [], ...extra })
+  it.each([
+    ['1號', '臺東縣虛構鄉虛構村 1號'],
+    ['虛構村1號', '臺東縣虛構鄉 虛構村1號'],
+    ['虛構鄉虛構村1號', '臺東縣 虛構鄉虛構村1號'],
+    ['臺東縣虛構鄉1號', '臺東縣虛構鄉1號'],
+    ['台東縣虛構鄉1號', '台東縣虛構鄉1號'],
+    ['', ''],
+  ])('%s → %s', (raw, shown) => expect(at(raw)).toBe(shown))
+  it('沒有鄉鎮市區與村里', () => expect(at('1號', { town: '', village: '' })).toBe('臺東縣 1號'))
+})
+
+const HEADER = '序號,縣市及鄉鎮市區,村里,避難收容處所地址,經度,緯度,避難收容處所名稱,預計收容村里,預計收容人數,適用災害類別,管理人姓名,管理人電話,室內,室外,適合避難弱者安置'
+const COUNTIES = '基隆市 臺北市 新北市 桃園市 新竹市 新竹縣 苗栗縣 臺中市 彰化縣 南投縣 雲林縣 嘉義市 嘉義縣 臺南市 高雄市 屏東縣 宜蘭縣 花蓮縣 臺東縣 澎湖縣 金門縣 連江縣'.split(' ')
+const HAN = [...'甲乙丙丁戊己庚辛壬癸子丑寅卯辰巳']
+/** 虛構的 5,500 筆：22 縣市 × 16 區 */
+const rows = () =>
+  Array.from({ length: 5500 }, (_, i) => [
+    String(i + 1), `${COUNTIES[i % 22]}${HAN[Math.floor(i / 22) % 16]}區`, '虛構里', `虛構路${i}號`, '121', '24', `虛構場所${i}`, '', '10', '"水災,震災"', '虛構管理人', '00-00000000', '是', '否', '是',
+  ])
+const csv = (r: string[][], header = HEADER) => '\uFEFF' + [header, ...r.map((x) => x.join(','))].join('\r\n') + '\r\n'
+const edit = (change: (r: string[][]) => void) => {
+  const r = rows()
+  change(r)
+  return csv(r)
+}
+
+describe('更新腳本', () => {
+  it('解析引號、逗號、換行', () => {
+    expect(parseCsv('\uFEFFa,b\r\n"1,2","他說""好""\n第二行"\r\n\r\n')).toEqual([['a', 'b'], ['1,2', '他說"好"\n第二行']])
+    expect(() => parseCsv('a\n"未結束')).toThrow('CSV 不完整')
+  })
+  it('只留需要的欄位、去除完全重複的列、整理空白', () => {
+    const f = buildShelters(edit((r) => {
+      r.push([...r[0]])
+      r[1][6] = '"虛構\n場所　一"'
+    }), '2026-12-27')
+    expect(f.count).toBe(5500)
+    expect(JSON.stringify(f)).not.toMatch(/虛構管理人|00-00000000/)
+    expect(JSON.stringify(f)).toContain('虛構 場所 一')
+    expect(f.counties['基隆市']['甲區'][0]).toEqual(['虛構場所0', '虛構路0號', '虛構里', 3])
+  })
+  it.each<[string, () => string, RegExp]>([
+    ['缺少欄位', () => csv(rows(), HEADER.replace('適用災害類別', '災害')), /缺少欄位：適用災害類別/],
+    ['筆數太少', () => csv(rows().slice(0, 4000)), /只有 4000 筆/],
+    ['欄數不同', () => edit((r) => r[5].pop()), /第 6 筆有 14 欄/],
+    ['縣市不認得', () => edit((r) => (r[0][1] = '虛構縣甲區')), /縣市不認得/],
+    ['缺一個縣市', () => edit((r) => r.forEach((x) => (x[1] = x[1].replace('連江縣', '金門縣')))), /沒有任何資料：連江縣/],
+    ['沒有名稱', () => edit((r) => (r[0][6] = ' ')), /沒有場所名稱/],
+    ['新的災害類別', () => edit((r) => (r[0][9] = '虛構災')), /新的災害類別「虛構災」/],
+    ['地址大量空白', () => edit((r) => r.slice(0, 100).forEach((x) => (x[3] = ''))), /地址空白的有 100 筆/],
+    ['電話混進地址', () => edit((r) => { r[0][3] = '虛構路 02-12345678'; r[0][11] = '02-12345678' }), /管理人電話/],
+    ['回傳的是網頁', () => '<!doctype html><title>維護中</title>', /缺少欄位/],
+    ['空白檔案', () => '', /缺少欄位/],
+  ])('拒絕：%s', (_n, make, message) => expect(() => buildShelters(make(), '2026-12-27')).toThrow(message))
+  it('比上一版少一成以上就拒絕', () => {
+    expect(() => buildShelters(csv(rows()), '2026-12-27', 6200)).toThrow('少於下限 5580 筆')
+  })
+
+  describe('寫檔', () => {
+    let dir = ''
+    beforeEach(async () => void (dir = await mkdtemp(join(tmpdir(), 'shelters-'))))
+    afterEach(() => rm(dir, { recursive: true, force: true }))
+    it('異常時舊檔一個位元都不變，也不留暫存檔；正常時可重複執行', async () => {
+      const from = join(dir, 'in.csv')
+      const output = join(dir, 'out.json')
+      await writeFile(from, csv(rows()))
+      await update({ from, output })
+      const good = await readFile(output, 'utf8')
+      expect(JSON.parse(good).count).toBe(5500)
+      await update({ from, output })
+      expect(await readFile(output, 'utf8')).toBe(good)
+
+      await writeFile(from, csv(rows().slice(0, 100)))
+      await expect(update({ from, output })).rejects.toThrow('只有 100 筆')
+      // Big5 等非 UTF-8 內容
+      await writeFile(from, Buffer.from([0xa4, 0xa4, 0xa4, 0xe5]))
+      await expect(update({ from, output })).rejects.toThrow()
+      expect(await readFile(output, 'utf8')).toBe(good)
+      expect((await readdir(dir)).sort()).toEqual(['in.csv', 'out.json'])
+    })
+  })
+})

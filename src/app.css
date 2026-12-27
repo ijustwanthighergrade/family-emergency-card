@@ -510,6 +510,48 @@ h2:focus-visible {
   height: 44px;
   justify-content: center;
 }
+/* 避難地點 */
+.row > h4,
+.row > h5 {
+  color: var(--navy);
+  font-size: 1.1rem;
+  line-height: 1.35;
+  margin: 0 0 0.25rem;
+}
+.row > h5 {
+  font-size: 1rem;
+  margin-top: 0.75rem;
+}
+.row .row {
+  background: #fff;
+}
+.shelter-filters {
+  display: grid;
+  gap: 0 0.75rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+}
+.shelter-list {
+  list-style: none;
+  margin: 0.5rem 0;
+  padding: 0;
+}
+.shelter-list li {
+  background: #fff;
+  border: 1px solid #c9d3da;
+  border-radius: 6px;
+  margin-bottom: 0.5rem;
+  padding: 0.5rem 0.75rem;
+}
+.shelter-list .check {
+  align-items: start;
+  display: flex;
+}
+.shelter-list .remove {
+  margin-top: 0.5rem;
+}
+.shelter-text {
+  min-width: 0;
+}
 dialog {
   border: 2px solid var(--navy);
   border-radius: 8px;

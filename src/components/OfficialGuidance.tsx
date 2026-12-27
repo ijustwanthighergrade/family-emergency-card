@@ -2,7 +2,7 @@ import { CHECKED_ON, GUIDANCE, handbookUrl, type Source } from '../guidance'
 import { getLang, t } from '../i18n'
 
 /** 連到官方網站。不帶任何填寫內容，也不送出來源網址。 */
-function ExternalLink({ s, className }: { s: Source; className?: string }) {
+export function ExternalLink({ s, className }: { s: Source; className?: string }) {
   return (
     <a className={className} href={s.url} target="_blank" rel="noopener noreferrer">
       {t(s.name)}

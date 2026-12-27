@@ -1,4 +1,4 @@
-import { useId, type ReactNode } from 'react'
+import { useId } from 'react'
 import {
   CARE_FIELDS,
   careHasContent,
@@ -21,46 +21,17 @@ import {
 } from '../model'
 import { t } from '../i18n'
 import type { ConfirmRequest } from './ConfirmDialog'
-import { CheckField, Panel, TextField, useListFocus } from './Fields'
+import { AddButton, CheckField, Panel, replace, Row, TextField, useListFocus } from './Fields'
+import { NearbyShelters } from './NearbyShelters'
 
-
-interface Props {
+export interface EditorProps {
   data: CardData
   update: (fn: (d: CardData) => CardData) => void
   confirm: (r: ConfirmRequest) => void
   announce: (msg: string) => void
 }
 
-function Row(props: { id: string; legend: string; inline?: boolean; onRemove: () => void; children: ReactNode }) {
-  return (
-    <fieldset className={props.inline ? 'row row-inline' : 'row'} data-row={props.id} tabIndex={-1}>
-      <legend>{props.legend}</legend>
-      <div className="row-body">
-        {props.children}
-        <button type="button" className="remove" aria-label={t('刪除{0}', props.legend)} onClick={props.onRemove}>
-          {props.inline ? t('刪除') : t('刪除{0}', props.legend)}
-        </button>
-      </div>
-    </fieldset>
-  )
-}
-
-function AddButton(props: { label: string; count: number; max: number; onAdd: () => void }) {
-  const full = props.count >= props.max
-  return (
-    <>
-      <button type="button" data-add className="add" aria-disabled={full} onClick={() => !full && props.onAdd()}>
-        ＋ {props.label}
-      </button>
-      {full && <p className="hint">{t('已達 {0} 筆上限。', props.max)}</p>}
-    </>
-  )
-}
-
-const replace = <T extends { id: string }>(items: T[], id: string, patch: Partial<T>): T[] =>
-  items.map((x) => (x.id === id ? { ...x, ...patch } : x))
-
-function Basics({ data, update, confirm, announce }: Props) {
+function Basics({ data, update, confirm, announce }: EditorProps) {
   const focus = useListFocus()
   const dateId = useId()
   const remove = (id: string, legend: string) => {
@@ -135,7 +106,7 @@ function Basics({ data, update, confirm, announce }: Props) {
   )
 }
 
-function Contacts({ data, update, confirm, announce }: Props) {
+function Contacts({ data, update, confirm, announce }: EditorProps) {
   const focus = useListFocus()
   const set = (id: string, patch: Partial<Contact>) =>
     update((d) => ({ ...d, contacts: replace(d.contacts, id, patch) }))
@@ -246,7 +217,7 @@ function PlaceFields(props: { legend: string; hint: string; place: Place; onChan
   )
 }
 
-function Meeting({ data, update }: Props) {
+function Meeting({ data, update, confirm, announce }: EditorProps) {
   return (
     <Panel
       step={2}
@@ -274,11 +245,12 @@ function Meeting({ data, update }: Props) {
         hint={t('例如先傳訊息給誰、在集合地點等多久、誰去接孩子。')}
         onChange={(lostContactPlan) => update((d) => ({ ...d, lostContactPlan }))}
       />
+      <NearbyShelters data={data} update={update} confirm={confirm} announce={announce} />
     </Panel>
   )
 }
 
-function Care({ data, update, confirm, announce }: Props) {
+function Care({ data, update, confirm, announce }: EditorProps) {
   const focus = useListFocus()
   const base = useId()
   const set = (id: string, patch: Partial<CareNeed>) => update((d) => ({ ...d, care: replace(d.care, id, patch) }))
@@ -368,7 +340,7 @@ function Care({ data, update, confirm, announce }: Props) {
   )
 }
 
-function Checklist({ data, update, announce }: Props) {
+function Checklist({ data, update, announce }: EditorProps) {
   const focus = useListFocus()
   return (
     <Panel
@@ -432,7 +404,7 @@ function Checklist({ data, update, announce }: Props) {
 const STEP_VIEWS = [Basics, Contacts, Meeting, Care, Checklist]
 
 /** 只顯示目前步驟。填寫內容都存在 App，切換步驟不會遺失。 */
-export function Editor({ step, ...props }: Props & { step: number }) {
+export function Editor({ step, ...props }: EditorProps & { step: number }) {
   const View = STEP_VIEWS[step]
   return <View {...props} />
 }

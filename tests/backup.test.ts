@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { parseBackup, serializeBackup } from '../src/backup'
-import { COUNT_LIMITS, createEmptyData, newMember, removeContact, removeMember, TEXT_LIMITS } from '../src/model'
-import { fictional } from './fixtures'
+import { COUNT_LIMITS, createEmptyData, newMember, removeContact, removeMember, SCHEMA_VERSION, TEXT_LIMITS } from '../src/model'
+import { fictional, withShelters } from './fixtures'
+import v1 from './fixtures/backup-v1.json?raw'
 
 /** 修改序列化後的備份再解析，模擬損壞或被竄改的檔案 */
 function tampered(change: (root: any) => void) {
@@ -13,7 +14,7 @@ const errorOf = (r: ReturnType<typeof parseBackup>) => (r.ok ? '' : r.error)
 
 describe('備份往返', () => {
   it('匯出後匯入內容完全相同', () => {
-    for (const data of [fictional(), createEmptyData()]) {
+    for (const data of [fictional(), withShelters(), createEmptyData()]) {
       expect(parseBackup(serializeBackup(data))).toEqual({ ok: true, data })
     }
   })
@@ -28,12 +29,53 @@ describe('備份往返', () => {
   })
 })
 
+describe('舊版備份（schemaVersion 1）', () => {
+  it('仍可匯入，原有內容不變，避難地點補成空白', () => {
+    const old = JSON.parse(v1)
+    expect(old.schemaVersion).toBe(1)
+    expect(parseBackup(v1)).toEqual({
+      ok: true,
+      data: { ...old.data, shelters: [], airRaidShelters: [], sheltersInCompact: false },
+    })
+  })
+  it('匯入後再匯出就是新版，內容相同', () => {
+    const r = parseBackup(v1)
+    if (!r.ok) throw new Error(r.error)
+    const again = serializeBackup(r.data)
+    expect(JSON.parse(again).schemaVersion).toBe(SCHEMA_VERSION)
+    expect(parseBackup(again)).toEqual(r)
+  })
+  it('舊版檔案一樣會檢查內容', () => {
+    const old = JSON.parse(v1)
+    delete old.data.members
+    expect(parseBackup(JSON.stringify(old)).ok).toBe(false)
+    expect(parseBackup(JSON.stringify({ ...old, data: null })).ok).toBe(false)
+  })
+})
+
+describe('備份裡的避難地點', () => {
+  const change = (edit: (d: any) => void) => {
+    const root = JSON.parse(serializeBackup(withShelters()))
+    edit(root.data)
+    return parseBackup(JSON.stringify(root)).ok
+  }
+  it.each<[string, (d: any) => void]>([
+    ['新版缺少欄位', (d) => delete d.shelters],
+    ['收容處所過多', (d) => (d.shelters = Array.from({ length: COUNT_LIMITS.shelters + 1 }, (_, i) => ({ ...d.shelters[0], id: `s${i}` })))],
+    ['防空避難處所過多', (d) => (d.airRaidShelters = Array.from({ length: 4 }, (_, i) => ({ id: `a${i}`, name: '', address: '' })))],
+    ['不認得的災害類別', (d) => (d.shelters[0].hazards = ['空襲'])],
+    ['災害類別不是清單', (d) => (d.shelters[0].hazards = '水災')],
+    ['沒有資料日期', (d) => (d.shelters[0].downloadedOn = '')],
+    ['精簡版選項不是布林值', (d) => (d.sheltersInCompact = 1)],
+  ])('拒絕：%s', (_n, edit) => expect(change(edit)).toBe(false))
+})
+
 describe('拒絕不正確的檔案', () => {
   it.each(['', '{', 'null', '[]', '"x"', '{}'])('拒絕 %j', (raw) => {
     expect(parseBackup(raw).ok).toBe(false)
   })
   it('不支援的版本有清楚說明', () => {
-    expect(errorOf(tampered((r) => (r.schemaVersion = 2)))).toContain('不支援的備份版本')
+    expect(errorOf(tampered((r) => (r.schemaVersion = 3)))).toContain('不支援的備份版本')
     expect(errorOf(tampered((r) => (r.schemaVersion = '1')))).toContain('不支援的備份版本')
   })
   it.each<[string, (r: any) => void]>([

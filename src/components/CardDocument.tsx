@@ -15,7 +15,7 @@ function FieldRow({ f }: { f: Field }) {
   return (
     <p className={f.missing ? 'field missing' : 'field'}>
       {f.label && <span className="label">{t('{0}：', f.label)}</span>}
-      <span className={f.phone && !f.missing ? 'phone' : undefined}>{f.value}</span>
+      <span className={f.phone && !f.missing ? 'phone' : undefined} lang={f.zh ? 'zh-Hant-TW' : undefined}>{f.value}</span>
     </p>
   )
 }

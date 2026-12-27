@@ -16,6 +16,7 @@ npm run build      # 型別檢查並建置到 dist/
 npm run preview    # 在本機開啟建置結果
 npm test           # 單元測試
 npm run test:e2e   # 建置後用本機安裝的 Google Chrome 跑端對端測試
+npm run update:shelters   # 更新官方避難收容處所清單
 ```
 
 `dist/` 是純靜態檔案，可放在任何靜態主機，但要透過 HTTP(S) 開啟；直接雙擊 `dist/index.html` 不能用。
@@ -35,6 +36,32 @@ npm run test:e2e   # 建置後用本機安裝的 Google Chrome 跑端對端測�
 - 國防部網站文字依[政府資料開放授權條款第 1 版](https://prepare.mnd.gov.tw/policies)使用並註明出處。本工具未經官方認可。
 - 內容不會自動更新。修改前要重新打開來源核對，並更新 `CHECKED_ON`；建議至少每半年檢查一次。
 - 工具只連到官方查詢頁，不推薦特定避難地點，也不判斷路線。點連結會離開本工具，不會帶出填寫內容。
+
+## 我家附近的避難地點
+
+在第 3 步選填。卡片上三種地點分開列，並各自標明來源：
+
+| 種類 | 來源 | 卡片標題 |
+|---|---|---|
+| 集合地點 | 家人約定 | 集合地點（家人約定） |
+| 防空避難處所 | 使用者到[警政署網站](https://adr.npa.gov.tw/)查詢後自己填，最多 3 處 | 防空避難處所（空襲用，家人自填） |
+| 避難收容處所 | 官方清單勾選，最多 10 處 | 避難收容處所（地震、水災等用，官方清單） |
+
+- 完整版一定會印；精簡版預設不放，由使用者勾選。
+- 不要求住址、不取得定位，也不依遠近或安全程度排序。同村里的場所排在一起。
+- 官方清單按下按鈕才載入。全國資料放在同一個檔案，網站主機無法從請求得知使用者選了哪個縣市。
+- 卡片存的是勾選當時的內容。官方清單更新後，若內容不一致，打開清單時會提醒重新挑選。
+
+### 更新官方清單
+
+資料來源：內政部消防署「[避難收容處所點位檔](https://data.gov.tw/dataset/73242)」，依[政府資料開放授權條款第 1 版](https://data.gov.tw/license)使用。本工具未經官方認可。
+
+`npm run update:shelters` 會下載並改寫 `src/data/shelters.json`，可重複執行。也可以用 `-- --from 檔案.csv` 改讀已下載的檔案。
+
+- 只保留縣市鄉鎮、村里、名稱、地址、適用災害類別；不收錄管理人姓名與電話，原始 CSV 不會留在專案裡。
+- 欄位、筆數、縣市、災害類別、空白比例或編碼異常時中止，舊資料不變。比上一版少一成以上也會中止。
+- 完全重複的列只留一筆，所以筆數略少於官方檔。官方檔裡變成「?」的罕用字照原樣保留，並在畫面上說明。
+- 日期是下載日期，不是官方核定日期。清單不會自動更新，更新後要檢查差異、跑測試再發布。
 
 ## 資料放在哪裡
 
@@ -81,13 +108,15 @@ npm run test:e2e   # 建置後用本機安裝的 Google Chrome 跑端對端測�
 | `src/exportHtml.tsx` | 離線 HTML |
 | `src/steps.ts` | 步驟與進度狀態 |
 | `src/guidance.ts` | 官方建議與出處 |
+| `src/shelters.ts` | 官方收容處所清單的載入與格式 |
+| `src/data/shelters.json` | 官方清單，由 `tools/update-shelters.mjs` 產生，不要手改 |
 
-### 備份格式（schemaVersion 1）
+### 備份格式（schemaVersion 2）
 
 ```jsonc
 {
   "app": "family-emergency-card",
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "exportedAt": "ISO 8601",
   "data": {
     "title": "", "confirmedOn": "YYYY-MM-DD 或空字串",
@@ -97,6 +126,10 @@ npm run test:e2e   # 建置後用本機安裝的 Google Chrome 跑端對端測�
     "primaryPlace": { "name": "", "detail": "" },
     "backupPlace": { "name": "", "detail": "" },
     "lostContactPlan": "",
+    "shelters": [{ "id": "", "county": "", "town": "", "village": "", "name": "", "address": "",
+                   "hazards": ["水災"], "downloadedOn": "YYYY-MM-DD" }],
+    "airRaidShelters": [{ "id": "", "name": "", "address": "" }],
+    "sheltersInCompact": false,
     "care": [{ "id": "", "memberId": "成員 id、household 或空字串", "allergies": "", "medicines": "",
                "careNotes": "", "assistive": "", "communication": "", "petNeeds": "" }],
     "checklist": [{ "id": "", "text": "", "checked": false }],
@@ -105,7 +138,7 @@ npm run test:e2e   # 建置後用本機安裝的 Google Chrome 跑端對端測�
 }
 ```
 
-草稿使用同一格式。改變結構時要提高 `SCHEMA_VERSION`，並在 `parseBackup` 加上舊版轉換；目前其他版本一律拒絕。
+草稿使用同一格式。版本 1（沒有避難地點）的備份檔與草稿仍可讀取，避難地點會補成空白；其他版本一律拒絕。改變結構時要提高 `SCHEMA_VERSION`，並在 `parseBackup` 加上舊版轉換與測試。
 
 ## 已知限制與未驗證項目
 

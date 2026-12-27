@@ -9,6 +9,7 @@ import {
   type CardData,
   type CareNeed,
 } from './model'
+import { HAZARDS } from './shelters'
 
 export const MAX_FILE_BYTES = 2 * 1024 * 1024
 
@@ -60,14 +61,38 @@ function id(v: unknown, where: string): string {
   return v
 }
 
-function date(v: unknown): string {
-  if (v === '') return ''
+function date(v: unknown): string | null {
   if (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v)) {
     const d = new Date(`${v}T00:00:00Z`)
     if (!Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === v) return v
   }
-  throw new Invalid(t('「最後確認日期」不是有效日期。'))
+  return null
 }
+
+function confirmedOn(v: unknown): string {
+  const d = v === '' ? '' : date(v)
+  if (d === null) throw new Invalid(t('「最後確認日期」不是有效日期。'))
+  return d
+}
+
+function hazards(v: unknown, where: string) {
+  if (!Array.isArray(v) || !v.every((h) => HAZARDS.includes(h))) throw new Invalid(t('「{0}」的格式不正確。', where))
+  return HAZARDS.filter((h) => v.includes(h))
+}
+
+function downloadedOn(v: unknown, where: string): string {
+  const d = date(v)
+  if (d === null) throw new Invalid(t('「{0}」的格式不正確。', where))
+  return d
+}
+
+/** 版本 1 沒有避難地點，補上空白內容 */
+const upgradeV1 = (data: unknown): unknown => ({
+  ...obj(data, t('卡片資料')),
+  shelters: [],
+  airRaidShelters: [],
+  sheltersInCompact: false,
+})
 
 function place(v: unknown, where: string) {
   const o = obj(v, where)
@@ -114,13 +139,29 @@ function readData(v: unknown): CardData {
   if (out !== null && !contacts.some((c) => c.id === out)) throw new Invalid(t('「外地聯絡人」對應的聯絡人不存在。'))
   return {
     title: text(o.title, TEXT_LIMITS.title, t('卡片名稱')),
-    confirmedOn: date(o.confirmedOn),
+    confirmedOn: confirmedOn(o.confirmedOn),
     members,
     contacts,
     outOfAreaContactId: out as string | null,
     primaryPlace: place(o.primaryPlace, t('第一集合地點')),
     backupPlace: place(o.backupPlace, t('備用集合地點')),
     lostContactPlan: text(o.lostContactPlan, TEXT_LIMITS.plan, t('聯絡不到時的約定')),
+    shelters: list(o.shelters, COUNT_LIMITS.shelters, t('避難收容處所'), (s, at) => ({
+      id: id(s.id, at),
+      county: text(s.county, TEXT_LIMITS.area, at),
+      town: text(s.town, TEXT_LIMITS.area, at),
+      village: text(s.village, TEXT_LIMITS.village, at),
+      name: text(s.name, TEXT_LIMITS.shelterName, at),
+      address: text(s.address, TEXT_LIMITS.shelterAddress, at),
+      hazards: hazards(s.hazards, at),
+      downloadedOn: downloadedOn(s.downloadedOn, at),
+    })),
+    airRaidShelters: list(o.airRaidShelters, COUNT_LIMITS.airRaidShelters, t('防空避難處所'), (s, at) => ({
+      id: id(s.id, at),
+      name: text(s.name, TEXT_LIMITS.shelterName, at),
+      address: text(s.address, TEXT_LIMITS.shelterAddress, at),
+    })),
+    sheltersInCompact: bool(o.sheltersInCompact, t('精簡版避難地點選項')),
     care,
     checklist,
     careInFull: bool(o.careInFull, t('完整版照護選項')),
@@ -138,17 +179,17 @@ export function parseBackup(raw: string): ParseResult {
   try {
     const o = obj(root, t('備份檔'))
     if (o.app !== APP_ID) return { ok: false, error: t('這不是「家庭應變卡」的備份檔。') }
-    if (o.schemaVersion !== SCHEMA_VERSION) {
+    if (o.schemaVersion !== 1 && o.schemaVersion !== SCHEMA_VERSION) {
       return {
         ok: false,
         error: t(
           '不支援的備份版本。這個工具支援版本 {0}，檔案版本為 {1}。',
-          SCHEMA_VERSION,
+          `1–${SCHEMA_VERSION}`,
           typeof o.schemaVersion === 'number' ? o.schemaVersion : t('未知'),
         ),
       }
     }
-    return { ok: true, data: readData(o.data) }
+    return { ok: true, data: readData(o.schemaVersion === 1 ? upgradeV1(o.data) : o.data) }
   } catch (e) {
     if (e instanceof Invalid) return { ok: false, error: t('備份檔內容有誤：{0}', e.message) }
     throw e

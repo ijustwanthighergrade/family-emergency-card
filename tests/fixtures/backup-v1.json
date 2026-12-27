@@ -1,0 +1,89 @@
+{
+  "app": "family-emergency-card",
+  "schemaVersion": 1,
+  "exportedAt": "2026-12-27T00:00:00.000Z",
+  "data": {
+    "title": "虛構家庭應變卡",
+    "confirmedOn": "2026-12-27",
+    "members": [
+      {
+        "id": "417e84618dce5ac0",
+        "name": "虛構小安"
+      }
+    ],
+    "contacts": [
+      {
+        "id": "ab40026803e673ac",
+        "name": "虛構鄰居",
+        "relation": "",
+        "phone": "0900-000-000",
+        "note": "",
+        "inCompact": false
+      },
+      {
+        "id": "f11d9ca37cc88f94",
+        "name": "虛構阿姨",
+        "relation": "阿姨",
+        "phone": "+886 2-0000-0000 #123",
+        "note": "虛構備註",
+        "inCompact": true
+      }
+    ],
+    "outOfAreaContactId": "f11d9ca37cc88f94",
+    "primaryPlace": {
+      "name": "虛構公園東門",
+      "detail": "虛構地標旁"
+    },
+    "backupPlace": {
+      "name": "虛構圖書館",
+      "detail": ""
+    },
+    "lostContactPlan": "先傳訊息給虛構阿姨。\n再到第一地點等。",
+    "care": [
+      {
+        "id": "78f2e2628428c52d",
+        "memberId": "417e84618dce5ac0",
+        "allergies": "虛構過敏原",
+        "medicines": "虛構藥品",
+        "careNotes": "",
+        "assistive": "",
+        "communication": "",
+        "petNeeds": ""
+      }
+    ],
+    "checklist": [
+      {
+        "id": "6b5d9b35e709c8f5",
+        "text": "飲水與食物",
+        "checked": false
+      },
+      {
+        "id": "fe25a13e8c69e529",
+        "text": "必要藥品",
+        "checked": false
+      },
+      {
+        "id": "98ecec478bdd924d",
+        "text": "手電筒",
+        "checked": false
+      },
+      {
+        "id": "39ddd0e28145a6da",
+        "text": "行動電源與充電線",
+        "checked": false
+      },
+      {
+        "id": "6b3d176a5de0d5ca",
+        "text": "紙本聯絡資料",
+        "checked": false
+      },
+      {
+        "id": "a7eb2cb7615bfc3a",
+        "text": "個人衛生與照護用品",
+        "checked": false
+      }
+    ],
+    "careInFull": false,
+    "careInCompact": false
+  }
+}
