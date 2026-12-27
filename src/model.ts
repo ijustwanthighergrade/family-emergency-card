@@ -1,8 +1,9 @@
 import { allVersions, t, type Key } from './i18n'
+import { LEGACY_KEYS, suggestion, SUGGESTION_KEYS, type ChecklistItem, type SuggestionKey } from './checklist'
 import type { Hazard } from './shelters'
 
-/** 2：加入避難地點。3：防空避難處所可從官方清單勾選，成員可選身分。舊版備份檔與草稿仍可讀取，見 backup.ts。 */
-export const SCHEMA_VERSION = 3
+/** 2：加入避難地點。3：防空避難處所可從官方清單勾選，成員可選身分。4：準備清單分類別，建議品項存代碼。舊版備份檔與草稿仍可讀取，見 backup.ts。 */
+export const SCHEMA_VERSION = 4
 export const APP_ID = 'family-emergency-card'
 
 /** 照護需求可對應某位成員，或整個家庭（例如寵物）。空字串代表尚未選擇。 */
@@ -110,12 +111,6 @@ export interface CareNeed {
   petNeeds: string
 }
 
-export interface ChecklistItem {
-  id: string
-  text: string
-  checked: boolean
-}
-
 export interface CardData {
   title: string
   /** YYYY-MM-DD，或空字串 */
@@ -158,6 +153,7 @@ export const TEXT_LIMITS = {
   checklist: 80,
 } as const
 
+/** checklist 是自訂品項的上限；建議品項每種最多一個，不另外限制 */
 export const COUNT_LIMITS = { members: 20, contacts: 20, care: 20, checklist: 50, shelters: 10, airRaidPicked: 10, airRaidShelters: 3 } as const
 
 export const CARE_FIELDS = [
@@ -198,10 +194,16 @@ export const newCare = (): CareNeed => ({
   petNeeds: '',
 })
 
-export const newChecklistItem = (text = ''): ChecklistItem => ({ id: newId(), text, checked: false })
+export const newChecklistItem = (): ChecklistItem => ({ id: newId(), key: '', text: '', category: 'other', checked: false })
+export const newSuggestedItem = (key: SuggestionKey): ChecklistItem => ({
+  id: newId(),
+  key,
+  text: '',
+  category: suggestion(key).category,
+  checked: false,
+})
 
 const DEFAULT_TITLE = '我們家的應變卡' satisfies Key
-const BASE_CHECKLIST = ['飲水與食物', '必要藥品', '手電筒', '行動電源與充電線', '紙本聯絡資料', '個人衛生與照護用品'] as const satisfies readonly Key[]
 
 export function createEmptyData(): CardData {
   return {
@@ -218,7 +220,7 @@ export function createEmptyData(): CardData {
     airRaidShelters: [],
     sheltersInCompact: false,
     care: [],
-    checklist: BASE_CHECKLIST.map((k) => newChecklistItem(t(k))),
+    checklist: SUGGESTION_KEYS.filter((k) => !suggestion(k).optional).map(newSuggestedItem),
     careInFull: false,
     careInCompact: false,
   }
@@ -232,7 +234,7 @@ export function translateDefaults(data: CardData): CardData {
   }
   const title = swap(data.title, [DEFAULT_TITLE])
   const checklist = data.checklist.map((i) => {
-    const text = swap(i.text, BASE_CHECKLIST)
+    const text = i.key ? i.text : swap(i.text, LEGACY_KEYS)
     return text === i.text ? i : { ...i, text }
   })
   if (title === data.title && checklist.every((i, n) => i === data.checklist[n])) return data

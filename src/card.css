@@ -60,6 +60,19 @@
   break-inside: avoid;
   margin-bottom: 0.75em;
 }
+.full .columns {
+  column-gap: 1em;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, max(12em, 40%)), 1fr));
+}
+.full .columns .entry-heading {
+  grid-column: 1 / -1;
+}
+/* 換行的文字對齊，看得出是同一項 */
+.full .columns .field {
+  padding-left: 1.2em;
+  text-indent: -1.2em;
+}
 .full .note {
   font-size: 0.95em;
   margin-top: 0.4em;

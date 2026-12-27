@@ -25,7 +25,7 @@ function SectionBlock({ section, level }: { section: Section; level: number }) {
     <section>
       {createElement(`h${level}`, { className: 'section-title' }, section.title)}
       {section.entries.map((e: Entry, i) => (
-        <div className="entry" key={i}>
+        <div className={e.columns ? 'entry columns' : 'entry'} key={i}>
           {e.heading && <p className="entry-heading">{e.heading}</p>}
           {e.fields.map((f, j) => (
             <FieldRow f={f} key={j} />

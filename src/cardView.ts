@@ -1,6 +1,7 @@
 import { dateText, isOld } from './airRaid'
 import { getLang, t } from './i18n'
 import { airRaidHasContent, CARE_FIELDS, careHasContent, contactHasContent, memberLabel, memberText, type CardData } from './model'
+import { byCategory, CATEGORIES, checklistText } from './checklist'
 import { fullAddress, hasMissingChar, otherArea } from './shelters'
 
 /** 卡片的中介結構。預覽、列印、離線 HTML 都由這裡產生，確保三者內容一致。 */
@@ -19,6 +20,8 @@ export interface Field {
 export interface Entry {
   heading?: string
   fields: Field[]
+  /** 一列兩項，節省紙張；寬度不夠時自動變一欄 */
+  columns?: boolean
 }
 
 export interface Section {
@@ -193,9 +196,11 @@ export function buildSections(data: CardData, variant: Variant): Section[] {
   const checklist: Section = {
     title: t('準備清單'),
     entries: orMissing(
-      data.checklist
-        .filter((i) => i.text.trim())
-        .map((i) => ({ fields: [{ value: t(i.checked ? '☑ 已準備　{0}' : '☐ 未準備　{0}', i.text.trim()) }] })),
+      byCategory(data.checklist).map(({ id, items }) => ({
+        heading: t(CATEGORIES[id]),
+        fields: items.map((i) => ({ value: t(i.checked ? '☑ 已準備　{0}' : '☐ 未準備　{0}', checklistText(i)) })),
+        columns: true,
+      })),
     ),
     note: t('清單用來提醒準備進度，不代表勾滿就能確保安全。'),
   }

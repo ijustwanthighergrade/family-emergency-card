@@ -1,4 +1,5 @@
 import { t, type Key } from './i18n'
+import { checklistText } from './checklist'
 import type { SaveState } from './components/DataPanel'
 import { careHasContent, memberText, type CardData } from './model'
 
@@ -29,7 +30,8 @@ export function stepProgress(data: CardData, save: SaveState): StepProgress[] {
     return missing.length ? { done: false, note: t('還缺：{0}', missing.join(t('、'))) } : { done: true, note: t('已填好') }
   }
   const care = data.care.filter(careHasContent).length
-  const left = data.checklist.filter((i) => has(i.text) && !i.checked).length
+  const needed = data.checklist.filter(checklistText)
+  const left = needed.filter((i) => !i.checked).length
   return [
     required([
       ['成員姓名或身分（填一個即可）', data.members.some((m) => memberText(m) !== '')],
@@ -45,7 +47,7 @@ export function stepProgress(data: CardData, save: SaveState): StepProgress[] {
       ['聯絡不到時的約定', has(data.lostContactPlan)],
     ]),
     { done: care > 0, note: care ? t('已填 {0} 筆', care) : t('選填') },
-    left ? { done: false, note: t('{0} 項未準備', left) } : { done: data.checklist.length > 0, note: t('都已勾選') },
+    left ? { done: false, note: t('{0} 項未準備', left) } : { done: needed.length > 0, note: needed.length ? t('都已勾選') : t('還沒選品項') },
     save.kind === 'saved'
       ? { done: true, note: t('已保存草稿') }
       : { done: false, note: save.kind === 'failed' ? t('保存失敗') : t('選填，未保存草稿') },

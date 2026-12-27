@@ -11,7 +11,6 @@ import {
   memberLabel,
   memberText,
   newCare,
-  newChecklistItem,
   newContact,
   newMember,
   removeContact,
@@ -25,6 +24,7 @@ import {
   type Place,
 } from '../model'
 import { t } from '../i18n'
+import { Checklist } from './Checklist'
 import type { ConfirmRequest } from './ConfirmDialog'
 import { AddButton, CheckField, Panel, replace, Row, TextField, useListFocus } from './Fields'
 import { NearbyShelters } from './NearbyShelters'
@@ -417,67 +417,6 @@ function Care({ data, update, confirm, announce }: EditorProps) {
           onChange={(careInCompact) => update((d) => ({ ...d, careInCompact }))}
         />
       </fieldset>
-    </Panel>
-  )
-}
-
-function Checklist({ data, update, announce }: EditorProps) {
-  const focus = useListFocus()
-  return (
-    <Panel
-      step={4}
-      intro={t('用來提醒準備進度，不代表勾滿就能確保安全。需要的數量請依家庭狀況與官方指引決定。')}
-    >
-      <div ref={focus.ref}>
-        <ul className="checklist">
-          {data.checklist.map((item, i) => {
-            const name = item.text.trim() || t('項目 {0}', i + 1)
-            return (
-              <li key={item.id} data-row={item.id} tabIndex={-1} aria-label={name}>
-                <label className="box">
-                  <input
-                    type="checkbox"
-                    checked={item.checked}
-                    aria-label={t('已準備：{0}', name)}
-                    onChange={(e) => {
-                      const checked = e.target.checked
-                      update((d) => ({ ...d, checklist: replace(d.checklist, item.id, { checked }) }))
-                    }}
-                  />
-                </label>
-                <TextField
-                  label={t('項目 {0}', i + 1)}
-                  value={item.text}
-                  max={L.checklist}
-                  onChange={(text) => update((d) => ({ ...d, checklist: replace(d.checklist, item.id, { text }) }))}
-                />
-                <button
-                  type="button"
-                  className="remove"
-                  aria-label={t('刪除{0}', name)}
-                  onClick={() => {
-                    focus.afterRemove(data.checklist, item.id)
-                    update((d) => ({ ...d, checklist: d.checklist.filter((x) => x.id !== item.id) }))
-                    announce(t('已刪除{0}', name))
-                  }}
-                >
-                  {t('刪除')}
-                </button>
-              </li>
-            )
-          })}
-        </ul>
-        <AddButton
-          label={t('新增項目')}
-          count={data.checklist.length}
-          max={COUNT_LIMITS.checklist}
-          onAdd={() => {
-            const item = newChecklistItem()
-            focus.afterAdd(item.id)
-            update((d) => ({ ...d, checklist: [...d.checklist, item] }))
-          }}
-        />
-      </div>
     </Panel>
   )
 }

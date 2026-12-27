@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { buildSections, type Section } from '../src/cardView'
 import { buildOfflineHtml } from '../src/exportHtml'
-import { COUNT_LIMITS, createEmptyData, newCare, newContact, TEXT_LIMITS } from '../src/model'
+import { COUNT_LIMITS, createEmptyData, newCare, newContact, TEXT_LIMITS, newChecklistItem } from '../src/model'
 import { paginate, wrapLines } from '../src/paginate'
 import { fictional, withAirRaid, withShelters } from './fixtures'
 
@@ -17,7 +17,7 @@ describe('離線 HTML', () => {
     d.backupPlace = { name: EVIL, detail: EVIL }
     d.lostContactPlan = EVIL
     Object.assign(d.care[0], { allergies: EVIL, petNeeds: EVIL })
-    d.checklist[0].text = EVIL
+    d.checklist.push({ ...newChecklistItem(), text: EVIL })
     d.careInFull = d.careInCompact = true
     for (const v of ['full', 'compact'] as const) {
       const html = buildOfflineHtml(d, v)

@@ -9,6 +9,7 @@ const EVIL = `<script>window.pwned=1</script><img src=x onerror="window.pwned=1"
 
 const card = (p: Page) => p.getByTestId('card')
 const row = (p: Page, name: string) => p.getByRole('group', { name, exact: true })
+const group = (p: Page, id: string) => p.locator(`details[data-category=${id}]`)
 const stored = (p: Page) => p.evaluate(() => JSON.stringify({ ...localStorage }))
 const upload = (p: Page, body: string) =>
   p.getByLabel('匯入備份檔').setInputFiles({ name: 'b.json', mimeType: 'application/json', buffer: Buffer.from(body) })
@@ -50,7 +51,8 @@ test.afterEach(async ({ page }, info) => {
 
 test('AC1 空白狀態沒有假聯絡資訊', async ({ page }) => {
   await expect(card(page)).toContainText('尚未填寫')
-  expect(await card(page).innerText()).not.toMatch(/\d{3}/)
+  // 官方建議的「每瓶 600 毫升」不是聯絡資訊，其餘不得有三位以上的數字
+  expect((await card(page).innerText()).replace('每瓶 600 毫升', '')).not.toMatch(/\d{3}/)
   await expect(page.getByRole('navigation', { name: '填寫進度' })).not.toContainText('已填')
 })
 
@@ -268,16 +270,99 @@ test('AC11 列印按鈕呼叫瀏覽器列印；手機可開關預覽 [手機]', 
 
 test('AC11 準備清單可勾選、新增、刪除，填入今天可用', async ({ page }) => {
   await go(page, 5)
-  await page.getByLabel('已準備：手電筒').check()
-  await expect(card(page)).toContainText('☑ 已準備　手電筒')
+  await group(page, 'power').locator('summary').click()
+  await page.getByLabel('已準備：手電筒、頭燈（含電池）').check()
+  await expect(card(page)).toContainText('☑ 已準備　手電筒、頭燈（含電池）')
   await page.getByRole('button', { name: '新增項目' }).click()
   await page.keyboard.type('虛構哨子')
   await expect(card(page)).toContainText('☐ 未準備　虛構哨子')
-  await page.getByRole('button', { name: '刪除手電筒' }).click()
-  await expect(card(page)).not.toContainText('手電筒')
+  await page.getByRole('button', { name: '刪除虛構哨子' }).click()
+  await expect(card(page)).not.toContainText('虛構哨子')
+  await expect(page.getByRole('button', { name: '新增項目' })).toBeFocused()
   await go(page, 1)
   await page.getByRole('button', { name: '填入今天' }).click()
   await expect(card(page)).toContainText(/最後確認：\d{4}-\d{2}-\d{2}/)
+})
+
+test('準備清單：分類收合、選擇需要的品項、自訂品項換類別 [手機]', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 800 })
+  await go(page, 5)
+  const isOpen = (id: string) => group(page, id).evaluate((e) => (e as HTMLDetailsElement).open)
+  expect([await isOpen('food'), await isOpen('medicine'), await isOpen('care')]).toEqual([true, false, false])
+  await expect(group(page, 'food').locator('summary')).toContainText('已準備 0／3')
+  await expect(group(page, 'care').locator('summary')).toContainText('還沒選品項')
+  await expect(group(page, 'other')).toHaveCount(0)
+
+  // 整格都能點，鍵盤也能勾
+  const cell = group(page, 'food').locator('.tick').first()
+  const box = (await cell.boundingBox())!
+  expect(box.height).toBeGreaterThanOrEqual(44)
+  await cell.click({ position: { x: box.width - 4, y: box.height - 4 } })
+  await expect(group(page, 'food').locator('summary')).toContainText('已準備 1／3')
+  await group(page, 'food').getByRole('checkbox').nth(1).focus()
+  await page.keyboard.press('Space')
+  await expect(group(page, 'food').locator('summary')).toContainText('已準備 2／3')
+
+  // 不需要的拿掉，需要的加進來；焦點留在按鈕上
+  const choose = group(page, 'food').getByRole('button', { name: '選擇需要的品項' })
+  await choose.click()
+  await expect(group(page, 'food').getByRole('button', { name: '選好了' })).toBeFocused()
+  await group(page, 'food').getByLabel('放進清單：能量點心').uncheck()
+  await group(page, 'food').getByLabel(/^放進清單：飲用水：每人每日/).check()
+  await group(page, 'food').getByRole('button', { name: '選好了' }).click()
+  await expect(group(page, 'food').locator('summary')).toContainText('已準備 2／3')
+  await expect(group(page, 'food').getByText('能量點心')).toHaveCount(0)
+  await expect(group(page, 'food')).toContainText('還有 3 項建議品項沒放進清單。')
+
+  // 自訂品項預設在「其他」，可換到別類
+  await page.getByRole('button', { name: '新增項目' }).click()
+  await page.keyboard.type('虛構奶嘴')
+  await expect(group(page, 'other').locator('summary')).toContainText('已準備 0／1')
+  await page.getByLabel('項目 1 的類別').selectOption({ label: '依家人需求準備' })
+  await expect(group(page, 'other')).toHaveCount(0)
+  await page.getByRole('button', { name: '全部展開' }).click()
+  for (const id of ['food', 'medicine', 'care']) expect(await isOpen(id)).toBe(true)
+  await group(page, 'care').getByLabel('已準備：虛構奶嘴').check()
+  await page.getByRole('button', { name: '全部收合' }).click()
+  for (const id of ['food', 'medicine', 'care']) expect(await isOpen(id)).toBe(false)
+
+  await page.getByRole('button', { name: '預覽、列印與下載', exact: true }).click()
+  await expect(card(page)).toContainText('☑ 已準備　虛構奶嘴')
+  await expect(card(page)).not.toContainText('能量點心')
+  await expect(card(page)).not.toContainText('寵物：')
+})
+
+test('準備清單：一列兩項，放不下就變一欄，不溢出 [手機]', async ({ page }) => {
+  await go(page, 5)
+  await page.getByRole('button', { name: '全部展開' }).click()
+  const columns = () => page.locator('.ticks').first().evaluate((e) => getComputedStyle(e).gridTemplateColumns.split(' ').length)
+  const sizes = page.getByRole('group', { name: '文字大小' }).getByRole('button')
+  for (const [size, widths] of [[0, { 320: 1, 375: 2, 768: 2, 1280: 2 }], [1, { 320: 1, 375: 1, 768: 2, 1280: 2 }], [2, { 320: 1, 375: 1, 768: 2, 1280: 2 }]] as const) {
+    await page.setViewportSize({ width: 1280, height: 800 })
+    await sizes.nth(size).click()
+    for (const [width, want] of Object.entries(widths)) {
+      await page.setViewportSize({ width: Number(width), height: 800 })
+      expect(await columns(), `${width}px 字級 ${size}`).toBe(want)
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+      expect(await page.locator('.tick').evaluateAll((all) => all.every((e) => e.scrollWidth <= e.clientWidth && e.clientHeight >= 42))).toBe(true)
+    }
+  }
+})
+
+test('準備清單：版本 3 的草稿保留文字與勾選，不當成整類都準備好 [手機]', async ({ page }) => {
+  const root = JSON.parse(serializeBackup(fictional()))
+  root.schemaVersion = 3
+  root.data.checklist = [
+    { id: 'a', text: '飲水與食物', checked: true },
+    { id: 'b', text: '虛構自訂', checked: true },
+  ]
+  await page.evaluate(([k, v]) => localStorage.setItem(k, v), [KEY, JSON.stringify(root)])
+  await page.reload()
+  await go(page, 5)
+  await expect(group(page, 'food').locator('summary')).toContainText('已準備 1／1')
+  await expect(group(page, 'food').getByLabel('已準備：飲水與食物')).toBeChecked()
+  await expect(group(page, 'food')).toContainText('還有 6 項建議品項沒放進清單。')
+  await expect(page.getByLabel('項目 2', { exact: true })).toHaveValue('虛構自訂')
 })
 
 test('AC12 只用鍵盤完成主要流程', async ({ page }) => {
@@ -1125,6 +1210,11 @@ for (const { code, tag, name } of LANGS.filter((l) => l.code !== 'zh')) {
     }
     for (let i = 1; i <= 6; i++) {
       await check(`step ${i}`)
+      if (i === 5) {
+        await page.locator('.panel .inline button').first().click()
+        await group(page, 'food').getByRole('button').click()
+        await check('checklist choosing')
+      }
       if (i === 3) {
         // 打開清單後，只有標明 lang 的官方原文可以是中文
         await page.locator('section.row [data-add]').first().click()

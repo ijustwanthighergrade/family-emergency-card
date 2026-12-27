@@ -2,7 +2,8 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { buildSections, type Section } from '../src/cardView'
 import { buildOfflineHtml } from '../src/exportHtml'
 import { ALL_MESSAGES, LANGS, pickLang, setLang, t } from '../src/i18n'
-import { createEmptyData, translateDefaults } from '../src/model'
+import { checklistText } from '../src/checklist'
+import { createEmptyData, newChecklistItem, newSuggestedItem, translateDefaults } from '../src/model'
 import { paginate } from '../src/paginate'
 import { withAirRaid } from './fixtures'
 
@@ -46,13 +47,19 @@ describe('選擇語言', () => {
 describe('切換語言後的資料', () => {
   it('只翻譯沒改過的預設內容，來回切換會還原', () => {
     const d = createEmptyData()
-    d.checklist[1].text = '虛構自訂項目'
-    d.checklist[0].checked = true
+    d.checklist = [
+      { ...newChecklistItem(), text: '飲水與食物', category: 'food', checked: true },
+      { ...newChecklistItem(), text: '虛構自訂項目' },
+      newSuggestedItem('bag-water'),
+    ]
     setLang('id')
     const id = translateDefaults(d)
     expect(id.title).toBe('Kartu darurat keluarga kami')
     expect(id.checklist[0]).toEqual({ ...d.checklist[0], text: 'Air minum dan makanan' })
     expect(id.checklist[1].text).toBe('虛構自訂項目')
+    // 建議品項只存代碼，文字由目前語言產生
+    expect(id.checklist[2]).toBe(d.checklist[2])
+    expect(checklistText(id.checklist[2])).toBe('2 botol air minum, masing-masing 600 ml.')
     setLang('zh')
     expect(translateDefaults(id)).toEqual(d)
     expect(translateDefaults(d)).toBe(d)
