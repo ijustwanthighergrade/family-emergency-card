@@ -1,5 +1,5 @@
 import { allVersions, t, type Key } from './i18n'
-import { LEGACY_KEYS, suggestion, SUGGESTION_KEYS, type ChecklistItem, type SuggestionKey } from './checklist'
+import { LEGACY_KEYS, suggestion, SUGGESTION_KEYS, type Category, type ChecklistItem, type SuggestionKey } from './checklist'
 import type { Hazard } from './shelters'
 
 /** 2：加入避難地點。3：防空避難處所可從官方清單勾選，成員可選身分。4：準備清單分類別，建議品項存代碼。舊版備份檔與草稿仍可讀取，見 backup.ts。 */
@@ -194,7 +194,7 @@ export const newCare = (): CareNeed => ({
   petNeeds: '',
 })
 
-export const newChecklistItem = (): ChecklistItem => ({ id: newId(), key: '', text: '', category: 'other', checked: false })
+export const newChecklistItem = (category: Category = 'other'): ChecklistItem => ({ id: newId(), key: '', text: '', category, checked: false })
 export const newSuggestedItem = (key: SuggestionKey): ChecklistItem => ({
   id: newId(),
   key,

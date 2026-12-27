@@ -68,10 +68,17 @@
 .full .columns .entry-heading {
   grid-column: 1 / -1;
 }
-/* 換行的文字對齊，看得出是同一項 */
-.full .columns .field {
-  padding-left: 1.2em;
-  text-indent: -1.2em;
+.full .check-item {
+  align-items: baseline;
+  column-gap: 0.4em;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+}
+.full .check-item .mark {
+  font-family: 'Segoe UI Symbol', 'Apple Symbols', 'Noto Sans Symbols 2', 'Noto Sans Symbols', sans-serif;
+  font-size: 1.3em;
+  font-variant-emoji: text;
+  line-height: 1;
 }
 .full .note {
   font-size: 0.95em;

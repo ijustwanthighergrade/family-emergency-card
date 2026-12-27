@@ -12,6 +12,17 @@ interface Props {
 }
 
 function FieldRow({ f }: { f: Field }) {
+  // 不用隱藏文字：替代文字不會出現在列印、PDF 或沒有樣式的檔案裡，符號也不會重複報讀
+  if (f.checked !== undefined) {
+    return (
+      <p className="field check-item">
+        <span className="mark" role="img" aria-label={f.checked ? t('已準備') : t('未準備')}>
+          {f.checked ? '☑' : '☐'}
+        </span>
+        <span>{f.value}</span>
+      </p>
+    )
+  }
   return (
     <p className={f.missing ? 'field missing' : 'field'}>
       {f.label && <span className="label">{t('{0}：', f.label)}</span>}

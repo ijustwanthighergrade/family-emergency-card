@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises'
 import { expect, test, type Page } from '@playwright/test'
 import { serializeBackup } from '../src/backup'
 import { LANGS } from '../src/i18n'
-import { createEmptyData } from '../src/model'
+import { createEmptyData, newChecklistItem } from '../src/model'
 import { fictional, withShelters } from '../tests/fixtures'
 
 const KEY = 'family-emergency-card:draft'
@@ -10,6 +10,11 @@ const EVIL = `<script>window.pwned=1</script><img src=x onerror="window.pwned=1"
 
 const card = (p: Page) => p.getByTestId('card')
 const row = (p: Page, name: string) => p.getByRole('group', { name, exact: true })
+/** 卡片上的一項：勾選框符號、替代文字與品項文字都要對，而且看不到「已準備／未準備」 */
+const cardItem = (p: Page, text: string, checked: boolean) =>
+  card(p)
+    .locator('.check-item', { has: p.getByRole('img', { name: checked ? '已準備' : '未準備', exact: true }) })
+    .filter({ hasText: new RegExp(`^${checked ? '☑' : '☐'}${text}$`) })
 const group = (p: Page, id: string) => p.locator(`details[data-category=${id}]`)
 const stored = (p: Page) => p.evaluate(() => JSON.stringify({ ...localStorage }))
 const upload = (p: Page, body: string) =>
@@ -273,13 +278,13 @@ test('AC11 準備清單可勾選、新增、刪除，填入今天可用', async 
   await go(page, 5)
   await group(page, 'power').locator('summary').click()
   await page.getByLabel('已準備：手電筒、頭燈（含電池）').check()
-  await expect(card(page)).toContainText('☑ 已準備　手電筒、頭燈（含電池）')
-  await page.getByRole('button', { name: '新增項目' }).click()
+  await expect(cardItem(page, '手電筒、頭燈（含電池）', true)).toHaveCount(1)
+  await group(page, 'power').getByRole('button', { name: '新增自訂品項' }).click()
   await page.keyboard.type('虛構哨子')
-  await expect(card(page)).toContainText('☐ 未準備　虛構哨子')
+  await expect(cardItem(page, '虛構哨子', false)).toHaveCount(1)
   await page.getByRole('button', { name: '刪除虛構哨子' }).click()
   await expect(card(page)).not.toContainText('虛構哨子')
-  await expect(page.getByRole('button', { name: '新增項目' })).toBeFocused()
+  await expect(group(page, 'power').getByRole('button', { name: '新增自訂品項' })).toBeFocused()
   await go(page, 1)
   await page.getByRole('button', { name: '填入今天' }).click()
   await expect(card(page)).toContainText(/最後確認：\d{4}-\d{2}-\d{2}/)
@@ -292,7 +297,8 @@ test('準備清單：分類收合、選擇需要的品項、自訂品項換類�
   expect([await isOpen('food'), await isOpen('medicine'), await isOpen('care')]).toEqual([true, false, false])
   await expect(group(page, 'food').locator('summary')).toContainText('已準備 0／3')
   await expect(group(page, 'care').locator('summary')).toContainText('還沒選品項')
-  await expect(group(page, 'other')).toHaveCount(0)
+  await expect(group(page, 'other').locator('summary')).toContainText('還沒選品項')
+  expect(await isOpen('other')).toBe(false)
 
   // 整格都能點，鍵盤也能勾
   const cell = group(page, 'food').locator('.tick').first()
@@ -315,12 +321,14 @@ test('準備清單：分類收合、選擇需要的品項、自訂品項換類�
   await expect(group(page, 'food').getByText('能量點心')).toHaveCount(0)
   await expect(group(page, 'food')).toContainText('還有 3 項建議品項沒放進清單。')
 
-  // 自訂品項預設在「其他」，可換到別類
-  await page.getByRole('button', { name: '新增項目' }).click()
+  // 自訂品項加在「其他」，可換到別類
+  await group(page, 'other').locator('summary').click()
+  await group(page, 'other').getByRole('button', { name: '新增自訂品項' }).click()
   await page.keyboard.type('虛構奶嘴')
   await expect(group(page, 'other').locator('summary')).toContainText('已準備 0／1')
-  await page.getByLabel('項目 1 的類別').selectOption({ label: '依家人需求準備' })
-  await expect(group(page, 'other')).toHaveCount(0)
+  await group(page, 'other').getByLabel('項目 1 的類別').selectOption({ label: '依家人需求準備' })
+  await group(page, 'other').getByRole('button', { name: '移到這一類' }).click()
+  await expect(group(page, 'other').locator('summary')).toContainText('還沒選品項')
   await page.getByRole('button', { name: '全部展開' }).click()
   for (const id of ['food', 'medicine', 'care']) expect(await isOpen(id)).toBe(true)
   await group(page, 'care').getByLabel('已準備：虛構奶嘴').check()
@@ -328,9 +336,85 @@ test('準備清單：分類收合、選擇需要的品項、自訂品項換類�
   for (const id of ['food', 'medicine', 'care']) expect(await isOpen(id)).toBe(false)
 
   await page.getByRole('button', { name: '預覽、列印與下載', exact: true }).click()
-  await expect(card(page)).toContainText('☑ 已準備　虛構奶嘴')
+  await expect(cardItem(page, '虛構奶嘴', true)).toHaveCount(1)
   await expect(card(page)).not.toContainText('能量點心')
   await expect(card(page)).not.toContainText('寵物：')
+})
+
+test('準備清單：在類別內新增、修改、換類別、刪除自訂品項 [手機]', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 800 })
+  await go(page, 5)
+  await expect(page.getByRole('heading', { name: '自訂品項' })).toHaveCount(0)
+  const food = group(page, 'food')
+  const care = group(page, 'care')
+  const add = food.getByRole('button', { name: '新增自訂品項' })
+  await page.getByRole('button', { name: '全部展開' }).click()
+  await expect(page.getByRole('button', { name: '新增自訂品項' })).toHaveCount(8)
+
+  // 新增後焦點在新欄位；沒填文字不算
+  await add.focus()
+  await page.keyboard.press('Enter')
+  await expect(food.getByRole('textbox', { name: '項目 1', exact: true })).toBeFocused()
+  await expect(food.locator('summary')).toContainText('已準備 0／3')
+  await page.keyboard.type('虛構開罐器')
+  await expect(food.locator('summary')).toContainText('已準備 0／4')
+  await expect(food.getByLabel('項目 1 的類別')).toHaveValue('food')
+  await add.click()
+  await expect(food.getByRole('textbox', { name: '項目 2', exact: true })).toBeFocused()
+  for (const x of await food.locator('.custom :is(input, select, button)').all()) expect((await x.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+
+  // 選好了：沒填文字的不留下；其餘和建議品項在同一個格線
+  await food.getByRole('button', { name: '選好了' }).click()
+  await expect(food.locator('.ticks > li')).toHaveCount(4)
+  await food.getByLabel('已準備：虛構開罐器').check()
+  await food.getByRole('button', { name: '選擇或修改品項' }).click()
+  await expect(food.locator('.custom')).toHaveCount(1)
+
+  // 換類別：只改選單不會移動；按下才移，已準備保留，焦點跟著品項
+  await page.getByRole('button', { name: '全部收合' }).click()
+  await food.locator('summary').click()
+  await food.getByLabel('項目 1 的類別').selectOption({ label: '依家人需求準備' })
+  await expect(food.locator('.custom')).toHaveCount(1)
+  await food.getByRole('button', { name: '移到這一類' }).focus()
+  await page.keyboard.press('Enter')
+  await expect(food.locator('.custom')).toHaveCount(0)
+  await expect(care.getByLabel('已準備：虛構開罐器')).toBeFocused()
+  await expect(care.getByLabel('已準備：虛構開罐器')).toBeChecked()
+  await expect(page.getByRole('status').filter({ hasText: '已把虛構開罐器移到「依家人需求準備」' })).toHaveCount(1)
+  await expect(care.locator('summary')).toContainText('已準備 1／1')
+
+  // 刪除後焦點到相鄰品項，沒有了就到同一類的新增按鈕
+  await care.getByRole('button', { name: '新增自訂品項' }).click()
+  await page.keyboard.type('虛構乙')
+  await care.getByRole('button', { name: '刪除虛構開罐器' }).click()
+  await expect(care.locator('.custom')).toBeFocused()
+  await care.getByRole('button', { name: '刪除虛構乙' }).click()
+  await expect(care.getByRole('button', { name: '新增自訂品項' })).toBeFocused()
+})
+
+test('準備清單：沒填文字就離開不印出來；滿 50 項時在類別內說明 [手機]', async ({ page }) => {
+  await go(page, 5)
+  const food = group(page, 'food')
+  await food.getByRole('button', { name: '新增自訂品項' }).click()
+  await go(page, 1)
+  await go(page, 5)
+  await expect(food.locator('summary')).toContainText('已準備 0／3')
+  await expect(food).toContainText('有 1 項自訂品項還沒填文字')
+  await page.getByRole('button', { name: '預覽、列印與下載', exact: true }).click()
+  await expect(card(page).locator('.check-item')).toHaveCount(createEmptyData().checklist.length)
+  await expect(card(page)).not.toContainText(/已準備|未準備/)
+
+  const full = { ...createEmptyData(), checklist: Array.from({ length: 50 }, (_, i) => ({ ...newChecklistItem(), text: `虛構${i}` })) }
+  await page.getByRole('button', { name: '關閉' }).click()
+  await importData(page, serializeBackup(full))
+  await go(page, 5)
+  const add = food.getByRole('button', { name: '新增自訂品項' })
+  await expect(add).toHaveAttribute('aria-disabled', 'true')
+  await expect(add).toHaveAccessibleDescription('自訂品項所有類別合計最多 50 項，已經到上限。')
+  await add.click({ force: true })
+  await expect(food.locator('.custom')).toHaveCount(0)
+  await expect(group(page, 'other').locator('summary')).toContainText('已準備 0／50')
 })
 
 test('準備清單：同一次選擇中取消再勾回，恢復已準備；選好後或清除資料後不帶回 [手機]', async ({ page }) => {
@@ -413,7 +497,11 @@ test('準備清單：版本 3 的草稿保留文字與勾選，不當成整類�
   await expect(group(page, 'food').locator('summary')).toContainText('已準備 1／1')
   await expect(group(page, 'food').getByLabel('已準備：飲水與食物')).toBeChecked()
   await expect(group(page, 'food')).toContainText('還有 6 項建議品項沒放進清單。')
-  await expect(page.getByLabel('項目 2', { exact: true })).toHaveValue('虛構自訂')
+  // 「其他」裡有東西時預設展開，看得出來
+  await expect(group(page, 'other').locator('summary')).toContainText('已準備 1／1')
+  await expect(group(page, 'other').getByLabel('已準備：虛構自訂')).toBeVisible()
+  await group(page, 'other').getByRole('button', { name: '修改自訂品項' }).click()
+  await expect(group(page, 'other').getByLabel('項目 1', { exact: true })).toHaveValue('虛構自訂')
 })
 
 test('AC12 只用鍵盤完成主要流程', async ({ page }) => {
@@ -1303,7 +1391,9 @@ for (const { code, tag, name } of LANGS.filter((l) => l.code !== 'zh')) {
       await check(`step ${i}`)
       if (i === 5) {
         await page.locator('.panel .inline button').first().click()
-        await group(page, 'food').getByRole('button').click()
+        await group(page, 'food').getByRole('button').first().click()
+        await group(page, 'food').getByRole('button').last().click()
+        await group(page, 'food').locator('.custom select').selectOption('care')
         await check('checklist choosing')
       }
       if (i === 3) {

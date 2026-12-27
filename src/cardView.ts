@@ -13,6 +13,8 @@ export interface Field {
   missing?: boolean
   /** 電話號碼：盡量整組移到下一行，不從中間斷開 */
   phone?: boolean
+  /** 準備清單的勾選狀態：畫面只顯示勾選框，狀態由替代文字報讀 */
+  checked?: boolean
   /** 官方中文原文：介面是其他語言時，仍標明這段是中文 */
   zh?: boolean
 }
@@ -198,7 +200,7 @@ export function buildSections(data: CardData, variant: Variant): Section[] {
     entries: orMissing(
       byCategory(data.checklist).map(({ id, items }) => ({
         heading: t(CATEGORIES[id]),
-        fields: items.map((i) => ({ value: t(i.checked ? '☑ 已準備　{0}' : '☐ 未準備　{0}', checklistText(i)) })),
+        fields: items.map((i) => ({ value: checklistText(i), checked: i.checked })),
         columns: true,
       })),
     ),

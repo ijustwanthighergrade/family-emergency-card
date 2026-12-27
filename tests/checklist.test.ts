@@ -1,12 +1,15 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import { buildSections } from '../src/cardView'
 import { byCategory, CATEGORY_IDS, SUGGESTION_KEYS, suggestion } from '../src/checklist'
 import { buildOfflineHtml } from '../src/exportHtml'
 import { GUIDANCE } from '../src/guidance'
+import { LANGS, setLang, t } from '../src/i18n'
 import { createEmptyData, newChecklistItem, newSuggestedItem } from '../src/model'
 import { stepProgress } from '../src/steps'
 
 const note = (d: ReturnType<typeof createEmptyData>) => stepProgress(d, { kind: 'off' } as never)[4]
+
+afterEach(() => setLang('zh'))
 
 describe('建議品項', () => {
   it('每一項都逐字出自已附出處的官方建議', () => {
@@ -42,12 +45,24 @@ describe('進度與卡片', () => {
     ]
     expect(byCategory(d.checklist).map((g) => [g.id, g.items.length])).toEqual([['food', 3], ['other', 1]])
     const section = buildSections(d, 'full').find((s) => s.title === '準備清單')!
-    expect(section.entries.map((e) => [e.heading, e.columns, e.fields.map((f) => f.value)])).toEqual([
-      ['飲水與食物', true, ['☑ 已準備　飲用水 2 瓶，每瓶 600 毫升', '☐ 未準備　飲用水：每人每日至少準備 3 公升（放在家裡）', '☐ 未準備　虛構開罐器']],
-      ['其他', true, ['☑ 已準備　虛構物']],
+    expect(section.entries.map((e) => [e.heading, e.columns, e.fields.map((f) => [f.checked, f.value])])).toEqual([
+      ['飲水與食物', true, [[true, '飲用水 2 瓶，每瓶 600 毫升'], [false, '飲用水：每人每日至少準備 3 公升（放在家裡）'], [false, '虛構開罐器']]],
+      ['其他', true, [[true, '虛構物']]],
     ])
     expect(buildSections(d, 'compact').some((s) => s.title === '準備清單')).toBe(false)
     expect(buildOfflineHtml(d, 'full')).toContain('class="entry columns"')
     expect(buildOfflineHtml(d, 'full')).not.toContain('寵物')
+  })
+  it.each(LANGS.map((l) => l.code))('%s：卡片只顯示勾選框，狀態放在替代文字，看不到已準備與未準備', (code) => {
+    setLang(code)
+    const d = createEmptyData()
+    d.checklist = [{ ...newChecklistItem(), text: '甲物', checked: true }, { ...newChecklistItem(), text: '乙物' }]
+    const html = buildOfflineHtml(d, 'full')
+    expect(html).toContain(`<span class="mark" role="img" aria-label="${t('已準備')}">☑</span><span>甲物</span>`)
+    expect(html).toContain(`<span class="mark" role="img" aria-label="${t('未準備')}">☐</span><span>乙物</span>`)
+    const visible = html.replace(/<style>[\s\S]*<\/style>/, '').replace(/<[^>]*>/g, '|')
+    expect(visible).not.toContain(t('已準備'))
+    expect(visible).not.toContain(t('未準備'))
+    expect(t('已準備')).not.toBe(t('未準備'))
   })
 })
